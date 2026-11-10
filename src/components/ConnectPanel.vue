@@ -136,7 +136,12 @@ async function choose(d: DiscoveredDevice) {
   // the find step and say why, in the backend's words (cancelled, timed out and half-done each
   // need a different next step).
   if (!ok && !s.value.device) {
-    connectError.value = pairFailureText(tug.pairError);
+    // "Use" on a pairing Windows still holds has no code to confirm: when the backend gave no
+    // reason of its own, say what will work instead of the pairing fallback.
+    connectError.value =
+      d.paired && !tug.pairError?.trim()
+        ? "tug couldn't use that pairing. Remove it (here, or under Windows Settings › Bluetooth & devices), then pair again with Settings › Bluetooth open on your iPhone."
+        : pairFailureText(tug.pairError);
   }
 }
 
