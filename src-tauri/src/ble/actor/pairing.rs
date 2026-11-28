@@ -232,7 +232,11 @@ impl Actor {
                     Err("Pairing was cancelled".to_string())
                 }
                 DevicePairingResultStatus::AuthenticationTimeout => Err("Pairing timed out".to_string()),
-                other => Err(format!("Pairing failed ({other:?})")),
+                other => {
+                    // The code is for the log; the person gets what it means and what to do.
+                    log::info!("pairing refused: {other:?}");
+                    Err(pairing_refused(other).to_string())
+                }
             });
             progress.setup(match &result {
                 Ok(()) => SetupProgress::done(SetupStep::Pairing),
@@ -531,7 +535,10 @@ pub(super) async fn pair_texts(shared: Arc<Shared>) -> Result<(), String> {
             return Err("Texts pairing was cancelled".into())
         }
         DevicePairingResultStatus::AuthenticationTimeout => return Err("Texts pairing timed out".into()),
-        other => return Err(format!("Texts pairing failed ({other:?})")),
+        other => {
+            log::info!("texts pairing refused: {other:?}");
+            return Err(pairing_refused(other).to_string());
+        }
     }
     // Remember this phone as the texts device and ask the message service to connect now.
     let _ = shared.store.set_setting(keys::TEXTS_DEVICE_ID, &id);
@@ -828,6 +835,33 @@ fn texts_device_on_adopt(different_phone: bool, paired_texts: Option<&str>) -> T
     }
 }
 
+/// Why Windows said a pairing didn't happen, in the person's words and with the next step. Windows
+/// gives a status code; shown raw ("Pairing failed (DevicePairingResultStatus(9))") it told nobody
+/// anything. Pure, so the wording is tested without Bluetooth.
+fn pairing_refused(status: DevicePairingResultStatus) -> &'static str {
+    match status {
+        // The phone turned down the keys, or says it's already paired with this PC: its side of an
+        // old pairing is in the way (this PC's was removed, by Start over or in Windows). Seen on a
+        // real phone: refused within seconds, before any code was shown, and the very next try
+        // paired. So the cheap step comes first, and forgetting this PC on the phone second.
+        DevicePairingResultStatus::AuthenticationFailure | DevicePairingResultStatus::RemoteDeviceHasAssociation => {
+            "Your iPhone turned the pairing down. Click Pair here again: a second try can go through. If it's turned down again, your iPhone still remembers this PC from before: on the iPhone, open Settings › Bluetooth, tap ⓘ next to this PC and choose Forget This Device, then pair again."
+        }
+        DevicePairingResultStatus::NotReadyToPair | DevicePairingResultStatus::ConnectionRejected => {
+            "Your iPhone wasn't ready to pair. Keep Settings › Bluetooth open on it, then click Pair here again."
+        }
+        DevicePairingResultStatus::TooManyConnections | DevicePairingResultStatus::HardwareFailure => {
+            "This PC's Bluetooth couldn't take the pairing. Turn Bluetooth off and on again in Windows, then click Pair here again."
+        }
+        DevicePairingResultStatus::OperationAlreadyInProgress => {
+            "A pairing is already under way. Give it a moment, then click Pair here again."
+        }
+        _ => {
+            "The pairing didn't go through. Keep Settings › Bluetooth open on your iPhone and click Pair here again. If it keeps happening, choose Forget This Device for this PC on the iPhone first."
+        }
+    }
+}
+
 /// What to do with an iPhone's Classic bond when the LE bond tug needs never followed it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HalfPaired {
@@ -865,7 +899,38 @@ impl HalfPaired {
 
 #[cfg(test)]
 mod tests {
-    use super::{half_paired, texts_device_on_adopt, HalfPaired, TextsDevice};
+    use super::{half_paired, pairing_refused, texts_device_on_adopt, HalfPaired, TextsDevice};
+    use windows::Devices::Enumeration::DevicePairingResultStatus;
+
+    #[test]
+    fn a_refused_pairing_says_what_it_means_never_a_status_code() {
+        // Every status Windows has for a pairing that didn't happen (0 is Paired, 3 AlreadyPaired).
+        for code in (1..=19).filter(|c| *c != 3) {
+            let said = pairing_refused(DevicePairingResultStatus(code));
+            assert!(!said.contains("DevicePairingResultStatus"), "{code}: {said}");
+            assert!(
+                !said.chars().any(|c| c.is_ascii_digit()),
+                "no codes in what people read: {said}"
+            );
+            assert!(said.contains("again"), "it ends in something to do: {said}");
+        }
+    }
+
+    #[test]
+    fn a_phone_that_turns_the_keys_down_is_sent_to_forget_this_pc() {
+        // What a real iPhone answered (9) after this PC's side of the pairing had been removed.
+        for status in [
+            DevicePairingResultStatus::AuthenticationFailure,
+            DevicePairingResultStatus::RemoteDeviceHasAssociation,
+        ] {
+            let said = pairing_refused(status);
+            assert!(said.contains("Forget This Device"), "{said}");
+            assert!(
+                !said.contains("tap Pair"),
+                "there is no prompt on the iPhone to tap: {said}"
+            );
+        }
+    }
 
     #[test]
     fn a_half_finished_pairing_is_undone_only_when_this_pairing_made_it() {

@@ -23,6 +23,9 @@ On main, for the next release.
   Forget This Device on the iPhone before pairing again. It used to be a footnote that disappeared
   once you pressed Start over.
 - When pairing fails, the Connect panel shows the actual reason instead of one fixed line.
+- A pairing your iPhone turns down no longer shows a code like "DevicePairingResultStatus(9)".
+  tug says what happened and what to do: click Pair again (a second try can go through), and if
+  it's turned down again, choose Forget This Device for this PC on the iPhone.
 
 ## v0.5.25 — 2026-11-26
 
