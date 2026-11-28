@@ -270,9 +270,30 @@ pub fn log_routine_check(since_last_logged: Option<Duration>) -> bool {
     since_last_logged.is_none_or(|d| d >= ROUTINE_CHECK_LOG_EVERY)
 }
 
+/// Whether the scan for an unpaired iPhone may be (re)started now. Never while a pairing is under
+/// way: the scan is a Bluetooth inquiry on the same radio the new link is using, and it starves it.
+///
+/// Seen on a real phone, seven pairings in one evening that got as far as the code: in all four
+/// that ended half done (calls and texts paired, the notifications bond never followed) the scan
+/// had been restarted within 6 s before the code appeared, or as it did, and the phone's link
+/// dropped 3 to 8 s later. Of the three that paired fully, two had no restart during the attempt.
+/// The find step restarts the scan every 15 s and did not stop for a pairing.
+pub fn may_rescan(pairing_under_way: bool) -> bool {
+    !pairing_under_way
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_phone_scan_never_restarts_while_a_pairing_is_under_way() {
+        assert!(
+            !may_rescan(true),
+            "an inquiry mid-pairing drops the link the pairing needs"
+        );
+        assert!(may_rescan(false));
+    }
 
     #[test]
     fn a_probe_the_link_cut_off_is_checked_again_soon_then_backs_off() {

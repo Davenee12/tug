@@ -97,7 +97,7 @@ import {
   type PlaybackDevice,
 } from "../lib/playback";
 import { nextShowConnect, shouldWatchSwitches } from "../lib/connectFlow";
-import { awaitsPhoneTap } from "../lib/pairings";
+import { JUST_PAIRED_MS, awaitsPhoneTap } from "../lib/pairings";
 import { hear, type Heard } from "../lib/setupProgress";
 import {
   CHECKING_MAX_MS,
@@ -433,6 +433,23 @@ export const useTugStore = defineStore("tug", () => {
    */
   const removedPairing = ref(false);
   /**
+   * A phone was paired here moments ago and is still making its first connection (lib/pairings
+   * JUST_PAIRED_MS): "may have forgotten this PC" is held back, since a new pairing looks just like
+   * that until it connects. Ends when notifications come up, after the grace, or on Start over.
+   */
+  const justPaired = ref(false);
+  let justPairedTimer: number | undefined;
+  const endJustPaired = () => {
+    window.clearTimeout(justPairedTimer);
+    justPaired.value = false;
+  };
+  watch(
+    () => status.value.connection === "connected" && status.value.services.notifications,
+    (up) => {
+      if (up) endJustPaired();
+    },
+  );
+  /**
    * What the backend has said about pairing and the first sync this run (lib/setupProgress): the
    * Connect panel's checklist reads it. A new pairing starts it over by itself (`hear`).
    */
@@ -443,6 +460,9 @@ export const useTugStore = defineStore("tug", () => {
     try {
       await fn();
       removedPairing.value = false;
+      window.clearTimeout(justPairedTimer);
+      justPaired.value = true;
+      justPairedTimer = window.setTimeout(endJustPaired, JUST_PAIRED_MS);
       return true;
     } catch (e) {
       pairError.value = errorMessage(e);
@@ -457,6 +477,7 @@ export const useTugStore = defineStore("tug", () => {
   async function forgetPhone(): Promise<void> {
     if ((await attempt(() => api.forgetDevice().then(() => true))) === true) {
       removedPairing.value = true;
+      endJustPaired();
       // What was heard was about the phone just let go.
       setupHeard.value = {};
     }
@@ -2629,6 +2650,7 @@ export const useTugStore = defineStore("tug", () => {
     pairingAgain,
     pairError,
     removedPairing,
+    justPaired,
     setupHeard,
     // What's new
     appVersion,

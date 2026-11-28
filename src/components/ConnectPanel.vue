@@ -16,7 +16,7 @@ import {
   startedOutsideTug,
   type HeldPhone,
 } from "../lib/pairings";
-import { canSkipSwitches, connectStep, rescanDue } from "../lib/connectFlow";
+import { canSkipSwitches, connectStep, lookingForPhone, rescanDue } from "../lib/connectFlow";
 import { connectionBusy, connectionSentence } from "../lib/connectionStatus";
 import { api } from "../lib/ipc";
 import { phoneModel } from "../lib/phoneModel";
@@ -154,7 +154,7 @@ async function pairForTexts() {
 
 // The phone looks to have forgotten this PC while Windows still holds the bond (stale-bond errors,
 // or a bond the phone never connects to): decided purely in lib/pairings.
-const bond = computed(() => bondHint(s.value));
+const bond = computed(() => bondHint(s.value, tug.justPaired));
 // More than one iPhone paired, or a different one than tug remembers: one clean Start over.
 const problem = computed(() => pairingProblem(tug.discovered, s.value.device?.id ?? null));
 
@@ -206,7 +206,8 @@ async function startOver() {
 // stay open all day).
 let lastRescanAt = Date.now();
 let graceTimer: number | undefined;
-const findingPhone = computed(() => step.value === "find" && scanning.value);
+// Not while a Pair or Use is under way: a restarted scan takes the radio from the new link.
+const findingPhone = computed(() => lookingForPhone(step.value, scanning.value, busyId.value !== null));
 watch(findingPhone, (on) => {
   if (on) lastRescanAt = Date.now();
 });

@@ -81,7 +81,7 @@ async function startOver() {
 
 // The phone looks to have forgotten this PC while Windows still holds the bond (stale-bond
 // errors, or a bond the phone never connects to): decided purely in lib/pairings.
-const bond = computed(() => bondHint(s.value));
+const bond = computed(() => bondHint(s.value, tug.justPaired));
 
 const advertisingLabel = computed(
   () => ({ off: "Off", starting: "Starting…", on: "On", error: "Failed" })[s.value.advertising],

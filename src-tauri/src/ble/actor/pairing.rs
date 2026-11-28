@@ -100,6 +100,23 @@ impl Actor {
         if self.watchers.is_empty() {
             return Ok(());
         }
+        // Not while a pairing is under way: the inquiry would starve the link it's being made on.
+        if !link_policy::may_rescan(self.pairing_under_way) {
+            log::debug!("rescan skipped: a pairing is under way");
+            return Ok(());
+        }
+        self.quiet_classic_scan();
+        log::debug!("rescan: restarting Classic discovery for the iPhone");
+        let watcher = self.build_watcher(Transport::Classic)?;
+        watcher.Start()?;
+        self.watchers.push((Transport::Classic, watcher));
+        Ok(())
+    }
+
+    /// Stop the Classic watcher, and with it the inquiry it runs. The LE watcher and the rows
+    /// already found stay as they are (the phone's row keeps its `DeviceInformation`), so nothing
+    /// disappears from the list. `rescan_classic` starts it again.
+    fn quiet_classic_scan(&mut self) {
         self.watchers.retain(|(t, w)| {
             if *t == Transport::Classic {
                 let _ = w.Stop();
@@ -108,11 +125,6 @@ impl Actor {
                 true
             }
         });
-        log::debug!("rescan: restarting Classic discovery for the iPhone");
-        let watcher = self.build_watcher(Transport::Classic)?;
-        watcher.Start()?;
-        self.watchers.push((Transport::Classic, watcher));
-        Ok(())
     }
 
     pub(super) fn stop_discovery(&mut self) {
@@ -205,6 +217,10 @@ impl Actor {
         let name = info.Name().map(|n| n.to_string()).unwrap_or_default();
         // By the same tag as its discovery lines, not its name (see device_kind::log_tag).
         log::info!("pairing started: {} ({transport:?})", device_kind::log_tag(&id));
+        // Quiet the scan for the length of the pairing: an inquiry in flight, or one restarted by
+        // the find step, takes the radio from the link the pairing is made on (`may_rescan`).
+        self.pairing_under_way = true;
+        self.quiet_classic_scan();
         let shared = self.shared.clone();
         let progress = self.shared.clone();
         let tx = self.tx.clone();
@@ -311,8 +327,9 @@ impl Actor {
                                 Some(t) => store.set_setting(keys::TEXTS_DEVICE_ID, t),
                                 None => store.delete_setting(keys::TEXTS_DEVICE_ID),
                             };
+                            // The phone is looked for again once this pairing is reported
+                            // (`Event::PairingDone`), so it shows up unpaired.
                             unpair_device(&classic_id).await;
-                            let _ = self.rescan_classic();
                         }
                         return Err(half.message().to_string());
                     }

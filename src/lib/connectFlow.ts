@@ -97,3 +97,14 @@ export const RESCAN_INTERVAL_MS = 15_000;
 export function rescanDue(findStepVisible: boolean, sinceLastRescanMs: number): boolean {
   return findStepVisible && sinceLastRescanMs >= RESCAN_INTERVAL_MS;
 }
+
+/**
+ * Whether the find step is looking for a phone right now, and so may restart the scan. Not while a
+ * Pair (or Use) is under way. Once the code dialog closes the step is "find" again, and the scan
+ * used to carry on restarting every 15 s straight through the pairing: an inquiry on the radio the
+ * new link was using. On a real phone, every pairing that ended half done had one land just before
+ * or as the code appeared. The backend refuses those restarts too (`link_policy::may_rescan`).
+ */
+export function lookingForPhone(step: ConnectStep, scanning: boolean, pairingUnderWay: boolean): boolean {
+  return step === "find" && scanning && !pairingUnderWay;
+}

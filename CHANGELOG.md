@@ -31,6 +31,14 @@ On main, for the next release.
 - If the wait for **Allow** on the iPhone runs out, tug says so and what to do, instead of nothing
   and then "Your iPhone forgot this PC".
 - A Pair button that can't be pressed yet says why.
+- **Pairing ends half done far less often.** While the Connect screen looked for your iPhone, tug
+  restarted its scan every 15 seconds and kept doing so through a pairing. That scan uses the same
+  radio the new link is being made on, and the pairing could come out with calls and texts paired
+  but not notifications. The scan now stays quiet from the moment you click Pair until the
+  pairing is settled.
+- Right after a successful pairing, tug no longer suggests that your iPhone "may have forgotten
+  this PC" and offers to remove it. A new pairing is still connecting, and texts are refused
+  until you switch on Show Notifications; that is not a sign anything is wrong.
 - When pairing fails, the Connect panel shows the actual reason instead of one fixed line.
 - A pairing your iPhone turns down no longer shows a code like "DevicePairingResultStatus(9)".
   tug says what happened and what to do: click Pair again (a second try can go through), and if

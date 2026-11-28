@@ -352,6 +352,19 @@ describe("startedOutsideTug", () => {
 });
 
 describe("bondHint", () => {
+  it("holds 'may have forgotten' back for a phone paired moments ago: a new pairing looks just like it", () => {
+    // Not connected yet, notifications waiting on Allow, texts refused until Show Notifications is on.
+    const fresh = status({
+      connection: "connecting",
+      services: { notifications: false, media: false, battery: false, messages: false },
+      messagesError: "the iPhone refused message access",
+    });
+    expect(bondHint(fresh)).toBe("maybe");
+    expect(bondHint(fresh, true)).toBeNull();
+    // A definite verdict is never held back.
+    expect(bondHint({ ...fresh, pairingStale: true }, true)).toBe("forgotten");
+  });
+
   it("is null for a healthy connected phone", () => {
     expect(bondHint(CONNECTED)).toBeNull();
   });
