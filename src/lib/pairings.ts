@@ -4,7 +4,7 @@
 // already has (each entry's `kind` comes from the Rust device_kind::classify), so they're
 // unit-tested without a phone. We don't guess: a problem is only reported on clear evidence.
 
-import type { DeviceStatus, DiscoveredDevice } from "../types/protocol";
+import type { DeviceStatus, DiscoveredDevice, PairingRequest } from "../types/protocol";
 
 /** What's wrong with the current pairing, if anything. */
 export type PairingProblem = "duplicates" | "remembered-missing" | null;
@@ -175,6 +175,16 @@ export function bondHint(s: DeviceStatus): BondHint {
  */
 export const PAIRING_UNFINISHED =
   "Pairing didn't finish. Keep Settings › Bluetooth open on your iPhone, click Pair here again, and confirm the code on both screens.";
+
+/**
+ * The person just answered the code on this PC: does the pairing still wait on Pair being tapped on
+ * the iPhone? Yes when they accepted a code prompt. Then the dialog stays up saying so, rather than
+ * vanishing and leaving a spinner while the phone sits on its own prompt. Not when they cancelled,
+ * and not for the prompt that already says "tap Pair on your iPhone" (confirmOnPhone).
+ */
+export function awaitsPhoneTap(request: PairingRequest | null, accepted: boolean): boolean {
+  return accepted && request != null && !request.confirmOnPhone;
+}
 
 export function pairFailureText(reason: string | null | undefined): string {
   const said = reason?.trim();

@@ -129,7 +129,9 @@ export function connectLines(status: DeviceStatus, heard: Heard, contactsCount: 
       ? line("allow", "done", "Notifications")
       : status.awaitingPhoneAllow
         ? line("allow", "you", "Tap Allow on your iPhone")
-        : line("allow", "todo", "Notifications"),
+        : allowWasMissed(status, heard)
+          ? line("allow", "failed", "Allow wasn't tapped")
+          : line("allow", "todo", "Notifications"),
   );
 
   const media = (connected && status.services.media) || ticked("media");
@@ -164,6 +166,16 @@ export function connectLines(status: DeviceStatus, heard: Heard, contactsCount: 
   }
 
   return lines;
+}
+
+/**
+ * The wait for Allow on the iPhone ran out, and nothing has connected since. tug asks again by
+ * itself, but until now the panel said nothing, and after two such waits it said "Your iPhone
+ * forgot this PC", which isn't what happened. Only from what was heard this run: a wait that ran
+ * out before tug started can't be told from any other failed connection.
+ */
+export function allowWasMissed(status: DeviceStatus, heard: Heard): boolean {
+  return heard.allow?.state === "failed" && status.connection !== "connected" && !status.awaitingPhoneAllow;
 }
 
 /** How far along, 0 to 1: the share of lines done. */

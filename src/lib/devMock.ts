@@ -1784,6 +1784,23 @@ mockIPC(
             throw e;
           },
         );
+      case "pair_texts":
+        // The texts (second) pairing made from inside tug: the code shows, and once it's answered
+        // on both sides texts have their pairing and start connecting.
+        setTimeout(() => void emit("pairing-request", { deviceName: "Jordan's iPhone", pin: "305 771", confirmOnPhone: false }), 300 * pace);
+        return new Promise<null>((resolve, reject) => {
+          finishPairing = (ok) => (ok ? resolve(null) : reject("Texts pairing was cancelled"));
+        }).then(async () => {
+          await wait(slow ? 4000 : 900);
+          status.textsPairing = "ok";
+          status.textsDevice = "Jordan's iPhone";
+          void emit("device-status", { ...status, services: { ...status.services } });
+          setTimeout(() => {
+            status.services = { ...status.services, messages: true };
+            void emit("device-status", { ...status, services: { ...status.services } });
+          }, 1500 * pace);
+          return null;
+        });
       case "confirm_pairing":
         setTimeout(() => void emit("pairing-request-closed", null), 0);
         finishPairing?.(Boolean(a.accept));

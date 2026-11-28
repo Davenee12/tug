@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import { Check, LoaderCircle, RefreshCw, Settings, Smartphone } from "lucide-vue-next";
-import { connectLines, pairingLines } from "../lib/setupProgress";
+import { allowWasMissed, connectLines, pairingLines } from "../lib/setupProgress";
 import { useTugStore } from "../stores/tug";
 import {
   FORGET_ON_PHONE_BODY,
@@ -139,6 +139,19 @@ async function choose(d: DiscoveredDevice) {
   }
 }
 
+// The wait for Allow on the iPhone ran out (lib/setupProgress): say that, with what to do, rather
+// than the "Your iPhone forgot this PC" the same failures otherwise turn into.
+const allowMissed = computed(() => !!s.value.device && allowWasMissed(s.value, tug.setupHeard));
+
+// Texts need a second pairing tug can make itself (the code shows in the pairing dialog).
+const pairingTexts = ref(false);
+async function pairForTexts() {
+  if (pairingTexts.value) return;
+  pairingTexts.value = true;
+  await tug.pairTexts();
+  pairingTexts.value = false;
+}
+
 // The phone looks to have forgotten this PC while Windows still holds the bond (stale-bond errors,
 // or a bond the phone never connects to): decided purely in lib/pairings.
 const bond = computed(() => bondHint(s.value));
@@ -259,11 +272,22 @@ const model = computed(() => phoneModel(s.value.device?.model));
 
       <!-- The iPhone forgot this PC while Windows still holds the bond: Pair again removes it and
            brings this panel back to finding the phone. -->
-      <ForgottenNotice v-if="bond === 'forgotten'" />
+      <div v-if="allowMissed" role="status" class="flex flex-col gap-2 rounded-xl border border-accent-amber/40 bg-canvas px-4 py-3">
+        <p class="text-[13px] font-medium text-body-strong">Allow wasn't tapped on your iPhone</p>
+        <p class="text-[13px] text-body">
+          tug asks again when it reconnects: look for the prompt on your iPhone and tap
+          <strong class="font-medium text-body-strong">Allow</strong>. If you tapped Don't Allow, or no prompt comes up, pair again.
+        </p>
+        <button class="btn-secondary btn-sm self-start" :disabled="tug.pairingAgain" @click="tug.pairAgain()">
+          <RopeSpinner v-if="tug.pairingAgain" :size="14" />
+          Pair again
+        </button>
+      </div>
+      <ForgottenNotice v-else-if="bond === 'forgotten'" />
 
       <!-- It might have (the phone keeps refusing, which some switches also cause): remove it here
            (unpairs both bonds and scans fresh) rather than leaving them unable to reconnect. -->
-      <div v-else-if="bond" class="flex flex-col gap-2 rounded-xl border border-error/30 bg-canvas px-4 py-3">
+      <div v-else-if="bond && !allowMissed" class="flex flex-col gap-2 rounded-xl border border-error/30 bg-canvas px-4 py-3">
         <p class="text-[13px] text-body-strong">
           Your iPhone may have forgotten this PC — remove it and pair again.
         </p>
@@ -311,7 +335,7 @@ const model = computed(() => phoneModel(s.value.device?.model));
             On your iPhone, open <strong class="font-medium text-body-strong">Settings › Bluetooth</strong>, tap
             <strong class="font-medium text-body-strong">ⓘ</strong> next to this PC, and turn these on. They light up here as you do.
           </p>
-          <PhoneSwitches :switches="switches" @recheck="tug.checkSwitches()" />
+          <PhoneSwitches :switches="switches" :pairing="pairingTexts" @recheck="tug.checkSwitches()" @pair-texts="pairForTexts" />
           <button
             v-if="canSkip"
             class="mx-auto mt-2 block text-[13px] text-muted underline-offset-2 hover:underline"
@@ -413,6 +437,8 @@ const model = computed(() => phoneModel(s.value.device?.model));
                 <p v-if="d.connected" class="text-[12px] font-medium text-accent-teal">Connected now</p>
                 <p v-else-if="isNameless(d)" class="text-[12px] text-muted-soft">Finding name…</p>
                 <p v-else-if="d.paired" class="text-[12px] text-muted">Paired</p>
+                <!-- Why Pair can't be pressed, rather than a dead button. -->
+                <p v-else-if="!d.canPair" class="text-[12px] text-muted-soft">Not ready to pair yet. Keep Settings › Bluetooth open on it.</p>
               </div>
               <button
                 :class="[i === 0 ? 'btn-primary' : 'btn-secondary', 'btn-sm']"

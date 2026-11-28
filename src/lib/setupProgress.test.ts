@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { SETUP_STEPS, connectLines, headline, hear, isWorking, pairingLines, progressOf, summary, type Heard } from "./setupProgress";
+import {
+  SETUP_STEPS,
+  allowWasMissed,
+  connectLines,
+  headline,
+  hear,
+  isWorking,
+  pairingLines,
+  progressOf,
+  summary,
+  type Heard,
+} from "./setupProgress";
 import type { DeviceStatus, SetupProgress, SetupStep, StepState } from "../types/protocol";
 
 const moment = (step: SetupStep, state: StepState, count: number | null = null, of: number | null = null): SetupProgress => ({
@@ -97,6 +108,32 @@ describe("the pairing lines", () => {
       heardAll(moment("pairing", "started"), moment("phoneConfirm", "started"), moment("pairing", "failed")),
     );
     expect(refusedOnPhone.map((l) => l.state)).toEqual(["done", "failed", "todo"]);
+  });
+});
+
+describe("a wait for Allow that ran out", () => {
+  const missed = heardAll(moment("linking", "done"), moment("allow", "started"), moment("allow", "failed"));
+
+  it("is said plainly, on the line and as a fact the panel can act on", () => {
+    expect(allowWasMissed(status(), missed)).toBe(true);
+    expect(connectLines(status(), missed, 0).find((l) => l.key === "allow")).toMatchObject({
+      state: "failed",
+      label: "Allow wasn't tapped",
+    });
+  });
+
+  it("is over once tug is asking again, or has connected", () => {
+    expect(allowWasMissed(status({ connection: "connecting", awaitingPhoneAllow: true }), missed)).toBe(false);
+    expect(allowWasMissed(status({ connection: "connected" }), missed)).toBe(false);
+    // The next attempt starting forgets the one before it.
+    const retrying = hear(missed, moment("linking", "started"));
+    expect(allowWasMissed(status({ connection: "connecting" }), retrying)).toBe(false);
+  });
+
+  it("isn't claimed when nothing was heard about Allow, or it went through", () => {
+    expect(allowWasMissed(status(), {})).toBe(false);
+    expect(allowWasMissed(status(), heardAll(moment("allow", "done")))).toBe(false);
+    expect(allowWasMissed(status(), heardAll(moment("linking", "failed")))).toBe(false);
   });
 });
 

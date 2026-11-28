@@ -66,6 +66,11 @@ export interface PhoneSwitch {
   note: string;
   /** Offer "Check again" (Sync Contacts is read by asking the phone, so a re-ask helps). */
   recheck: boolean;
+  /**
+   * Offer "Pair for texts": texts need a second pairing that isn't there yet, and tug can make it
+   * itself. Without it the note sent people to "Settings › iPhone", which is this same screen.
+   */
+  pair?: boolean;
 }
 
 const WHERE = "Settings › Bluetooth › ⓘ next to this PC";
@@ -93,12 +98,17 @@ function notificationsSwitch(s: DeviceStatus): Pick<PhoneSwitch, "state" | "note
   return s.services.notifications ? { state: "on", note: "" } : { state: "off", note: fix };
 }
 
-function messagesSwitch(s: DeviceStatus, ctx?: SwitchContext): Pick<PhoneSwitch, "state" | "note"> {
+function messagesSwitch(s: DeviceStatus, ctx?: SwitchContext): Pick<PhoneSwitch, "state" | "note" | "pair"> {
   // The phone refused message access (OBEX CONNECT 0xC3 Forbidden): the switch is off.
   if (s.messagesError) return { state: "off", note: "Turn it on so tug can read and send your texts." };
   if (s.services.messages) return { state: "on", note: "" };
   // Without a working texts pairing there's no connection to judge the switch from.
-  if (s.textsPairing === "missing") return { state: "waiting", note: "Set up texts in Settings › iPhone first." };
+  if (s.textsPairing === "missing") {
+    // The second pairing can only be made once the first (notifications) is up.
+    return s.connection === "connected"
+      ? { state: "waiting", note: "Texts need one more pairing. Keep Settings › Bluetooth open on your iPhone.", pair: true }
+      : { state: "waiting", note: "Texts need one more pairing, once your iPhone is connected." };
+  }
   if (s.textsPairing === "broken") return { state: "waiting", note: "Texts stopped connecting. See Settings › iPhone." };
   if (s.connection !== "connected") return { state: "waiting", note: whyNotConnected(s) };
   return stillChecking(ctx?.connectedSince, ctx) ? { state: "checking", note: CHECKING } : { state: "waiting", note: NO_ANSWER };

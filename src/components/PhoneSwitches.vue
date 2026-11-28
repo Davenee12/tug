@@ -4,8 +4,13 @@
 // read right now, with the reason) — tug never shows a switch as off before the phone has
 // answered, and never "Checking…" forever. When one is off, it names what to do.
 import type { PhoneSwitch } from "../lib/phoneSwitches";
-defineProps<{ switches: PhoneSwitch[] }>();
-defineEmits<{ recheck: [] }>();
+import RopeSpinner from "./RopeSpinner.vue";
+defineProps<{
+  switches: PhoneSwitch[];
+  /** "Pair for texts" is under way (the code shows in the pairing dialog). */
+  pairing?: boolean;
+}>();
+defineEmits<{ recheck: []; pairTexts: [] }>();
 </script>
 
 <template>
@@ -45,6 +50,11 @@ defineEmits<{ recheck: [] }>();
             Check again
           </button>
         </p>
+        <!-- Texts need a second pairing: tug makes it here, with the code in its own dialog. -->
+        <button v-if="x.pair" class="btn-secondary btn-sm mt-2" :disabled="pairing" @click="$emit('pairTexts')">
+          <RopeSpinner v-if="pairing" :size="14" />
+          Pair for texts
+        </button>
       </li>
     </ul>
   </div>

@@ -137,7 +137,7 @@ function textsLink(s: DeviceStatus, x: PhoneSwitch): HealthLink {
     };
   }
   if (s.textsPairing === "missing") {
-    return { ...base, state: "off", detail: "Texts need a second pairing made from this PC. Set it up under Settings › iPhone." };
+    return { ...base, state: "off", detail: "Texts need one more pairing with your iPhone. Click Pair for texts in Settings › iPhone." };
   }
   // The phone's own reason, already plain English (e.g. "turn on Show Notifications").
   if (x.state === "off") return { ...base, state: "off", detail: capitalise(s.messagesError ?? x.note) };

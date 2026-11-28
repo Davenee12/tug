@@ -187,7 +187,7 @@ describe("connectionHealth", () => {
     expect(phoneSwitches(s, ctx)[1].state).toBe("waiting");
     expect(connectionHealth(s, { contacts: 0, calls: 0 }, ctx).find((l) => l.key === "texts")!.state).toBe("unavailable");
     const missing = { ...s, textsPairing: "missing" as const };
-    expect(phoneSwitches(missing, ctx)[1].note).toMatch(/Set up texts/);
+    expect(phoneSwitches(missing, ctx)[1].note).toMatch(/one more pairing/);
     expect(connectionHealth(missing, { contacts: 0, calls: 0 }, ctx).find((l) => l.key === "texts")!.state).toBe("off");
   });
 

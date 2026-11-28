@@ -97,6 +97,7 @@ import {
   type PlaybackDevice,
 } from "../lib/playback";
 import { nextShowConnect, shouldWatchSwitches } from "../lib/connectFlow";
+import { awaitsPhoneTap } from "../lib/pairings";
 import { hear, type Heard } from "../lib/setupProgress";
 import {
   CHECKING_MAX_MS,
@@ -249,6 +250,12 @@ export const useTugStore = defineStore("tug", () => {
   const hasMore = ref(true);
   const discovered = ref<DiscoveredDevice[]>([]);
   const pairingRequest = ref<PairingRequest | null>(null);
+  /**
+   * The code prompt the person just said yes to here, while Pair is still to be tapped on the iPhone
+   * (lib/pairings awaitsPhoneTap): the pairing dialog stays up saying so. Cleared when Windows says
+   * the pairing is done or failed, when the pairing call ends, or when they hide it.
+   */
+  const acceptedPairing = ref<PairingRequest | null>(null);
   const settings = ref<UiSettings>({
     toasts: true,
     doNotDisturb: false,
@@ -441,6 +448,9 @@ export const useTugStore = defineStore("tug", () => {
       pairError.value = errorMessage(e);
       notify("error", pairError.value);
       return false;
+    } finally {
+      // Whatever happened, nothing is waiting on a tap any more.
+      acceptedPairing.value = null;
     }
   }
   /** Start over / Pair again: unpair what tug paired, and note that the iPhone's side is still there. */
@@ -514,6 +524,7 @@ export const useTugStore = defineStore("tug", () => {
       useTugboatStore().open ||
       !!useDevToolsStore().confirm ||
       !!pairingRequest.value ||
+      !!acceptedPairing.value ||
       !!ringing.value,
   );
 
@@ -1874,9 +1885,16 @@ export const useTugStore = defineStore("tug", () => {
         void refreshLoadedNotifications();
       }),
       on("calls", (list) => (calls.value = list)),
-      on("pairing-request", (req) => (pairingRequest.value = req)),
+      on("pairing-request", (req) => {
+        pairingRequest.value = req;
+        acceptedPairing.value = null;
+      }),
       on("pairing-request-closed", () => (pairingRequest.value = null)),
-      on("setup-progress", (p) => (setupHeard.value = hear(setupHeard.value, p))),
+      on("setup-progress", (p) => {
+        setupHeard.value = hear(setupHeard.value, p);
+        // Windows has its answer (paired, or not): the iPhone was tapped, or the pairing ended.
+        if (p.step === "pairing" && p.state !== "started") acceptedPairing.value = null;
+      }),
       on("open-latest-conversation", openLatestConversation),
       on("open-settings", () => openSettings()),
       on("toast-pressed", onToastPressed),
@@ -2570,6 +2588,7 @@ export const useTugStore = defineStore("tug", () => {
     hasMore,
     discovered,
     pairingRequest,
+    acceptedPairing,
     settings,
     iconFor,
     websiteFor,
@@ -2741,6 +2760,7 @@ export const useTugStore = defineStore("tug", () => {
     /** Pair the iPhone's Classic (texts) side from inside tug; true on success. */
     async pairTexts(): Promise<boolean> {
       const ok = await attempt(() => api.pairTexts().then(() => true));
+      acceptedPairing.value = null;
       return ok === true;
     },
     async setAdvertising(enabled: boolean) {
@@ -2764,8 +2784,15 @@ export const useTugStore = defineStore("tug", () => {
       }
     },
     async confirmPairing(accept: boolean) {
+      const request = pairingRequest.value;
       pairingRequest.value = null;
+      // Said yes here: the iPhone still has to be tapped, so the dialog stays up saying so.
+      acceptedPairing.value = awaitsPhoneTap(request, accept) ? request : null;
       await attempt(() => api.confirmPairing(accept));
+    },
+    /** Put the "now tap Pair on your iPhone" dialog away; the pairing carries on (the checklist shows it). */
+    hidePhoneTap: () => {
+      acceptedPairing.value = null;
     },
     /** Settings › Clear history; true only if it worked (lists emptied, "History cleared"). */
     async clearHistory(): Promise<boolean> {

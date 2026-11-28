@@ -12,10 +12,29 @@ import {
   CANDIDATE_GRACE_MS,
   FORGET_ON_PHONE_BODY,
   PAIRING_UNFINISHED,
+  awaitsPhoneTap,
   pairFailureText,
   type HeldPhone,
 } from "./pairings";
 import type { DeviceStatus, DiscoveredDevice } from "../types/protocol";
+
+describe("the pairing dialog after the code is answered on this PC", () => {
+  const code = { deviceName: "Jordan's iPhone", pin: "482 913", confirmOnPhone: false };
+
+  it("stays up while Pair is still to be tapped on the iPhone", () => {
+    expect(awaitsPhoneTap(code, true)).toBe(true);
+    expect(awaitsPhoneTap({ ...code, pin: null }, true)).toBe(true);
+  });
+
+  it("goes away when the person cancelled, or there was nothing to answer", () => {
+    expect(awaitsPhoneTap(code, false)).toBe(false);
+    expect(awaitsPhoneTap(null, true)).toBe(false);
+  });
+
+  it("doesn't follow the prompt that already says to tap Pair on the iPhone", () => {
+    expect(awaitsPhoneTap({ ...code, pin: null, confirmOnPhone: true }, true)).toBe(false);
+  });
+});
 
 describe("what the find step says when pairing leaves no iPhone", () => {
   it("gives the backend's reason, which knows what went wrong and what to do next", () => {

@@ -22,6 +22,15 @@ On main, for the next release.
 - After **Start over**, **Remove** or **Pair again**, the Connect panel now says up front to choose
   Forget This Device on the iPhone before pairing again. It used to be a footnote that disappeared
   once you pressed Start over.
+- **The pairing code stays on screen until your iPhone is tapped.** After you clicked Pair on the
+  PC the dialog used to vanish, leaving a spinner while the iPhone sat on its own prompt. It now
+  says "Now tap Pair on your iPhone", keeps the code up to compare, and closes by itself.
+- **Pair for texts, inside tug.** When texts need their second pairing, the switch and Settings ›
+  iPhone now have a **Pair for texts** button, with the code in tug's own dialog. Before, tug
+  said "Set up texts in Settings › iPhone" on that very screen and sent you to Windows' Add device.
+- If the wait for **Allow** on the iPhone runs out, tug says so and what to do, instead of nothing
+  and then "Your iPhone forgot this PC".
+- A Pair button that can't be pressed yet says why.
 - When pairing fails, the Connect panel shows the actual reason instead of one fixed line.
 - A pairing your iPhone turns down no longer shows a code like "DevicePairingResultStatus(9)".
   tug says what happened and what to do: click Pair again (a second try can go through), and if
