@@ -206,8 +206,10 @@ impl Actor {
         // By the same tag as its discovery lines, not its name (see device_kind::log_tag).
         log::info!("pairing started: {} ({transport:?})", device_kind::log_tag(&id));
         let shared = self.shared.clone();
+        let progress = self.shared.clone();
         let tx = self.tx.clone();
         tokio::task::spawn_local(async move {
+            progress.setup(SetupProgress::started(SetupStep::Pairing));
             // Pairing an unpaired Classic iPhone: note which LE devices are already bonded, so once
             // cross-transport key derivation adds the phone's LE bond we can tell it from the rest.
             let before = if transport == Transport::Classic {
@@ -232,11 +234,15 @@ impl Actor {
                 DevicePairingResultStatus::AuthenticationTimeout => Err("Pairing timed out".to_string()),
                 other => Err(format!("Pairing failed ({other:?})")),
             });
+            progress.setup(match &result {
+                Ok(()) => SetupProgress::done(SetupStep::Pairing),
+                Err(_) => SetupProgress::failed(SetupStep::Pairing),
+            });
             // A Classic iPhone that paired: wait here (off the actor loop, up to ~15 s) for the LE
             // bond cross-transport derivation creates, so adoption is instant and the loop responsive.
             let classic = match (&result, before) {
                 (Ok(()), Some(before)) => {
-                    let resolved_le = resolve_le_after_classic(&name, &before).await;
+                    let resolved_le = resolve_le_after_classic(&name, &before, &progress).await;
                     Some(ClassicPairing {
                         name,
                         resolved_le,
@@ -281,12 +287,14 @@ impl Actor {
                     Ok(le) => match le.DeviceId() {
                         Ok(id) => {
                             log::info!("LE device resolved by address mapping after Classic pairing");
+                            self.shared.setup(SetupProgress::done(SetupStep::Securing));
                             id.to_string()
                         }
                         Err(e) => return Err(e.message().to_string()),
                     },
                     Err(_) => {
                         log::warn!("no LE device appeared after Classic pairing");
+                        self.shared.setup(SetupProgress::failed(SetupStep::Securing));
                         let half = half_paired(ctx.created);
                         if half == HalfPaired::Undo {
                             // Left in place, the Classic-only bond is a dead end: Windows calls the
@@ -597,12 +605,19 @@ async fn paired_le_ids() -> std::result::Result<std::collections::HashSet<String
 /// retrying for ~15 s because it can show up a little later (one run took three attempts, and one
 /// had none appear within the old ~5 s). Runs off the actor loop (in the pairing task), so the wait
 /// never blocks other commands. Pure choice in `map::pick`.
-async fn resolve_le_after_classic(classic_name: &str, before: &std::collections::HashSet<String>) -> Option<String> {
+async fn resolve_le_after_classic(
+    classic_name: &str,
+    before: &std::collections::HashSet<String>,
+    shared: &Shared,
+) -> Option<String> {
     const ATTEMPTS: u32 = 15;
     for attempt in 1..=ATTEMPTS {
+        // Each look is told to the UI, so this wait counts up on screen instead of sitting still.
+        shared.setup(SetupProgress::started(SetupStep::Securing).attempt(attempt, ATTEMPTS));
         match paired_le_candidates().await {
             Ok(candidates) => {
                 if let Some(c) = crate::map::pick::choose_le_after_classic(&candidates, classic_name, before) {
+                    shared.setup(SetupProgress::done(SetupStep::Securing));
                     return Some(c.id.clone());
                 }
                 log::debug!("LE bond not visible yet after Classic pairing (attempt {attempt}/{ATTEMPTS})");
@@ -711,6 +726,7 @@ pub(super) async fn pair_device(
                         confirm_on_phone: true,
                     },
                 );
+                shared.setup(SetupProgress::started(SetupStep::PhoneConfirm));
                 return args.Accept();
             }
             // ConfirmPinMatch / DisplayPin: show the code and let the user decide.
@@ -733,6 +749,8 @@ pub(super) async fn pair_device(
                 // An answer, the time limit, or the pairing ending (its cleanup drops the channel).
                 if rx.recv_timeout(PIN_CONFIRM_TIMEOUT).unwrap_or(false) {
                     let _ = args.Accept();
+                    // This PC's side is answered; the rest waits on Pair being tapped on the iPhone.
+                    shared.setup(SetupProgress::started(SetupStep::PhoneConfirm));
                 }
                 let _ = deferral.Complete();
                 // Only this prompt: a leftover helper must not close the next pairing's dialog.

@@ -4,6 +4,15 @@
 
 On main, for the next release.
 
+### New
+- **Setup shows what tug is doing, as it happens.** Pairing and the first connection used to sit
+  on a small spinner for up to a minute. Now a checklist ticks off each real step: saying hello to
+  your iPhone, waiting for you to tap Pair, tying the knot (counting its tries), reaching the
+  phone, Allow, music, battery, then texts, contacts, recent calls and contact photos, with how
+  many of each arrived. A rope is hauled across as steps finish.
+- **tug's own spinner:** a loop of the logo's rope, turning, in place of the stock one in setup.
+  It stays still if Windows is set to reduce motion.
+
 ### Fixed
 - **A pairing that ends half-done no longer leaves you stuck.** If your iPhone paired for calls but
   the part tug needs for notifications never followed, tug kept the half pairing and told you to

@@ -97,6 +97,14 @@ impl Actor {
         });
     }
 
+    /// A step of the first connection after a phone was adopted, for the setup checklist
+    /// (`crate::setup_progress`). Later reconnects say nothing: setup is over by then.
+    pub(super) fn first_connect_step(&self, progress: SetupProgress) {
+        if !self.connected_since_adopt {
+            self.shared.setup(progress);
+        }
+    }
+
     pub(super) async fn connect(&mut self) {
         let Some(id) = self.device_id.clone() else { return };
         let linked = self.link.as_ref().is_some_and(|l| l.connected);
@@ -111,6 +119,7 @@ impl Actor {
             return;
         }
         log::debug!("connecting to {id}");
+        self.first_connect_step(SetupProgress::started(SetupStep::Linking));
         if link_policy::shows_connecting(self.connect_failures, linked, self.away_since.is_some()) {
             self.shared
                 .update_status(|s| s.connection = ConnectionState::Connecting);
@@ -125,6 +134,7 @@ impl Actor {
                     self.link = Some(link);
                 }
                 Err(e) => {
+                    self.first_connect_step(SetupProgress::failed(SetupStep::Linking));
                     self.fail_connect(&e);
                     return;
                 }
@@ -190,6 +200,13 @@ impl Actor {
                     l.session_id = None;
                 }
                 self.shared.set_live_session(None);
+                // Which step it stopped at: waiting on Allow, or still reaching the phone.
+                let stopped_at = if self.shared.status().awaiting_phone_allow {
+                    SetupStep::Allow
+                } else {
+                    SetupStep::Linking
+                };
+                self.first_connect_step(SetupProgress::failed(stopped_at));
                 self.shared.update_status(|s| s.awaiting_phone_allow = false);
                 if let Some(status) = self
                     .link
@@ -530,7 +547,10 @@ impl Actor {
         // Optional, unless they show the link itself is gone: carrying on over a dead link (seen
         // after a wake) only waits out more timeouts before it's rebuilt anyway.
         let media = match self.setup_media(&device, gen).await {
-            Ok(m) => Some(m),
+            Ok(m) => {
+                self.first_connect_step(SetupProgress::done(SetupStep::Media));
+                Some(m)
+            }
             Err(e) if e.link_is_dead() => {
                 log::info!("AMS setup found the link gone: {e}");
                 return Err(e);
@@ -541,7 +561,10 @@ impl Actor {
             }
         };
         let battery = match self.setup_battery(&device, gen).await {
-            Ok(b) => Some(b),
+            Ok(b) => {
+                self.first_connect_step(SetupProgress::done(SetupStep::Battery));
+                Some(b)
+            }
             Err(e) if e.link_is_dead() => {
                 log::info!("Battery Service setup found the link gone: {e}");
                 return Err(e);

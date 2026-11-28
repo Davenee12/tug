@@ -8,6 +8,9 @@
 //                                     "Connect your iPhone" panel (scripted: pair, code, Allow, the
 //                                     switches tick green, it yields to the Feed, optional switches
 //                                     then arrive as the Feed nudge, first notification lands)
+//   http://localhost:1420/?setup&slow    …at the pace of a real phone: seconds waiting for Pair to be
+//                                     tapped, the second bond counting up, a slow connection and
+//                                     first sync. For feeling (and tuning) what the waits look like.
 //   http://localhost:1420/?leftover   fresh install, but Windows still has an iPhone paired from
 //                                     before: the find step offers it as "paired before" with Use
 //                                     and Remove (Remove unpairs it, then it reappears to pair fresh)
@@ -105,10 +108,17 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import { RELEASE_NOTES } from "./whatsNew";
 import { backupMock, seedImported } from "./devMockBackup";
-import type { CallRecord, CodeHotkeyStatus, VoiceStatus, Contact, DevToolsStatus, DeviceStatus, FocusState, PcAudioStatus, DiscoveredDevice, TugboatQr, TugboatStatus, NowPlaying, PhoneNotification, RepeatMode, ShareState, SmsMessage, SpotifyAlbum, SpotifyArtist, SpotifyDevice, SpotifyPlayer, SpotifyPlaylist, SpotifyStatus, SpotifyTrack, ToastSpec, UpdateStatus } from "../types/protocol";
+import type { CallRecord, CodeHotkeyStatus, VoiceStatus, Contact, DevToolsStatus, DeviceStatus, FocusState, PcAudioStatus, DiscoveredDevice, TugboatQr, TugboatStatus, NowPlaying, PhoneNotification, RepeatMode, ShareState, SetupStep, SmsMessage, SpotifyAlbum, SpotifyArtist, SpotifyDevice, SpotifyPlayer, SpotifyPlaylist, SpotifyStatus, SpotifyTrack, StepState, ToastSpec, UpdateStatus } from "../types/protocol";
 
 const params = new URLSearchParams(location.search);
 const setup = params.has("setup");
+// ?slow: setup at a real phone's pace (the scripted one is several times faster than Bluetooth).
+const slow = params.has("slow");
+const pace = slow ? 3 : 1;
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** A moment of setup, as the backend's `setup-progress` event reports it. */
+const setupMoment = (step: SetupStep, state: StepState, count: number | null = null, of: number | null = null) =>
+  void emit("setup-progress", { step, state, count, of });
 const leftover = params.has("leftover");
 const latephone = params.has("latephone");
 const forgotten = params.has("forgotten");
@@ -709,44 +719,69 @@ function simulateConnect(id: string) {
   status.connection = "connecting";
   // On a fresh bond iOS holds the ANCS subscribe open until "Allow" is tapped: the UI should
   // prompt to look at the phone during this window.
-  status.awaitingPhoneAllow = true;
+  // The phone has to be reached before it can ask for Allow.
+  status.awaitingPhoneAllow = false;
   send();
+  setupMoment("linking", "started");
+  // Each step also says so as it happens (`setup-progress`), the way the backend does. `pace`
+  // stretches it all to a real phone's speed under ?slow.
+  const at = (ms: number, fn: () => void) => setTimeout(fn, ms * pace);
+  at(450, () => {
+    status.awaitingPhoneAllow = true;
+    send();
+    setupMoment("linking", "done");
+    setupMoment("allow", "started");
+  });
   // The real order: connected, Share System Notifications switched on, then the Texts step's
   // Windows pairing (the phone asks for its switch), Show Notifications, Sync Contacts.
-  setTimeout(() => {
+  at(900, () => {
+    setupMoment("allow", "done");
+    setupMoment("media", "done");
+    setupMoment("battery", "done");
     status.connection = "connected";
     status.awaitingPhoneAllow = false;
     status.battery = 76;
     status.services = { ...status.services, media: true, battery: true };
     send();
-  }, 900);
-  setTimeout(() => {
+  });
+  at(2400, () => {
     status.services = { ...status.services, notifications: true };
     if (status.device) status.device = { ...status.device, model };
     send();
-  }, 2400);
-  setTimeout(() => {
+  });
+  at(8000, () => {
     status.messagesError = "the iPhone refused message access; turn on Show Notifications for this PC";
     status.textsPairing = "ok";
     status.textsDevice = "Jordan's iPhone";
     send();
-  }, 8000);
-  setTimeout(() => {
+    setupMoment("texts", "started");
+    setupMoment("texts", "failed");
+  });
+  at(9700, () => setupMoment("texts", "started"));
+  at(10500, () => {
     status.messagesError = null;
     status.services = { ...status.services, messages: true };
     send();
-  }, 10500);
-  setTimeout(() => {
+    setupMoment("texts", "done");
+  });
+  at(11000, () => setupMoment("inbox", "done", 10));
+  at(12000, () => {
     contacts.push({ address: ZOE, name: "Zoe" }, { address: "+12145550199", name: "Priya" });
     void emit("contacts", [...contacts]);
-  }, 12000);
-  setTimeout(() => {
+    setupMoment("contacts", "done", contacts.length);
+  });
+  at(12600, () => {
+    setupMoment("calls", "done", 3);
+    setupMoment("photos", "started");
+  });
+  at(15000, () => setupMoment("photos", "done", 2));
+  at(16000, () => {
     const first = n("com.apple.MobileSMS", "Messages", "Zoe", "hey! is this thing on? 👋", 0);
     first.id = 500;
     first.receivedAt = Date.now();
     history.unshift(first);
     void emit("notification", first);
-  }, 16000);
+  });
 }
 
 // --- Tugboat (?tugboat, ?tugboatwait, ?tugboatnonet; the older ?drop… names still work) ---
@@ -1724,13 +1759,31 @@ mockIPC(
         return null;
       case "pair_device":
         // Like Windows: the PIN shows on both screens; the call returns once it's answered.
-        setTimeout(() => void emit("pairing-request", { deviceName: "Jordan's iPhone", pin: "482 913", confirmOnPhone: false }), 300);
+        setupMoment("pairing", "started");
+        setTimeout(() => void emit("pairing-request", { deviceName: "Jordan's iPhone", pin: "482 913", confirmOnPhone: false }), 300 * pace);
         return new Promise<null>((resolve, reject) => {
           finishPairing = (ok) => (ok ? resolve(null) : reject("Pairing was cancelled"));
-        }).then(() => {
-          simulateConnect(String(a.id));
-          return null;
-        });
+        }).then(
+          async () => {
+            // This PC's side is answered: Pair still has to be tapped on the iPhone, then the bond
+            // notifications need follows the first one (a look a second, on a real phone).
+            setupMoment("phoneConfirm", "started");
+            await wait(slow ? 4000 : 900);
+            setupMoment("pairing", "done");
+            const tries = slow ? 6 : 3;
+            for (let i = 1; i <= tries; i++) {
+              setupMoment("securing", "started", i, 15);
+              await wait(slow ? 1000 : 350);
+            }
+            setupMoment("securing", "done");
+            simulateConnect(String(a.id));
+            return null;
+          },
+          (e) => {
+            setupMoment("pairing", "failed");
+            throw e;
+          },
+        );
       case "confirm_pairing":
         setTimeout(() => void emit("pairing-request-closed", null), 0);
         finishPairing?.(Boolean(a.accept));
