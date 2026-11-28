@@ -96,8 +96,23 @@ describe("phoneSwitches", () => {
   it("Show Notifications can't be read without a texts pairing: waiting with the fix, never Checking", () => {
     const base = { ...CONNECTED, services: { notifications: true, media: true, battery: true, messages: false }, contactsShared: false };
     expect(phoneSwitches({ ...base, textsPairing: "missing" }, ctx)[1].state).toBe("waiting");
-    expect(phoneSwitches({ ...base, textsPairing: "missing" })[1].note).toMatch(/Set up texts/);
     expect(phoneSwitches({ ...base, textsPairing: "broken" })[1].state).toBe("waiting");
+  });
+
+  it("a missing texts pairing is offered right there, never sent to a screen that is this one", () => {
+    const base = { ...CONNECTED, services: { notifications: true, media: true, battery: true, messages: false }, contactsShared: false };
+    const connected = phoneSwitches({ ...base, textsPairing: "missing" }, ctx)[1];
+    expect(connected.pair).toBe(true);
+    expect(connected.note).toMatch(/one more pairing/);
+    expect(connected.note).not.toMatch(/Settings › iPhone/);
+    // The second pairing needs the first one up: until then it says so and offers nothing to press.
+    const away = phoneSwitches({ ...base, textsPairing: "missing", connection: "disconnected" }, ctx)[1];
+    expect(away.pair).toBeFalsy();
+    expect(away.note).toMatch(/once your iPhone is connected/);
+    // Only for a pairing that's missing: not broken, refused, or already working.
+    expect(phoneSwitches({ ...base, textsPairing: "broken" }, ctx)[1].pair).toBeFalsy();
+    expect(phoneSwitches({ ...base, textsPairing: "missing", messagesError: "refused" }, ctx)[1].pair).toBeFalsy();
+    expect(phoneSwitches(CONNECTED, ctx)[1].pair).toBeFalsy();
   });
 
   it("Sync Contacts: off on a refusal or repeated empty phonebooks, on when shared", () => {

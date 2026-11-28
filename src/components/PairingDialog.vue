@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useTugStore } from "../stores/tug";
 import { useFocusTrap } from "../lib/focusTrap";
+import RopeSpinner from "./RopeSpinner.vue";
 
 const tug = useTugStore();
 const root = ref<HTMLElement | null>(null);
 const cancel = ref<HTMLButtonElement | null>(null);
-// Esc cancels; focus starts on Cancel so a stray Enter can't approve a pairing.
-useFocusTrap(root, () => void tug.confirmPairing(false));
-onMounted(async () => {
+// The code was answered on this PC and Pair is still to be tapped on the iPhone: the dialog stays
+// up saying so (store `acceptedPairing`), instead of vanishing while the phone sits on its prompt.
+const waiting = computed(() => (!tug.pairingRequest ? tug.acceptedPairing : null));
+// Esc cancels a prompt that's still asking; once it's answered, Esc only puts the dialog away (the
+// pairing carries on). Focus starts on Cancel so a stray Enter can't approve a pairing.
+useFocusTrap(root, () => (waiting.value ? tug.hidePhoneTap() : void tug.confirmPairing(false)));
+const focusFirst = async () => {
   await nextTick();
   cancel.value?.focus();
-});
+};
+onMounted(focusFirst);
+// The buttons change when the prompt turns into the wait: keep focus inside the dialog.
+watch(waiting, focusFirst);
 </script>
 
 <template>
@@ -24,8 +32,25 @@ onMounted(async () => {
       class="w-[400px] rounded-xl bg-surface-dark p-8 text-on-dark"
     >
       <p class="caption-upper text-on-dark-soft">Pairing request</p>
+      <!-- Answered here; the iPhone's own Pair is still to be tapped. The code stays to compare. -->
+      <template v-if="waiting">
+        <p id="pairing-title" class="mt-2 font-display text-[30px] leading-tight" style="letter-spacing: -0.02em">
+          Now tap Pair on your iPhone
+        </p>
+        <p class="mt-1 text-[14px] text-on-dark-soft">{{ waiting.deviceName }}</p>
+        <p v-if="waiting.pin" class="my-6 text-center font-mono text-[44px] tracking-[0.2em] text-on-dark">
+          {{ waiting.pin }}
+        </p>
+        <p class="flex items-center gap-2.5 text-[13px] text-on-dark-soft" aria-live="polite">
+          <RopeSpinner :size="18" class="text-on-dark" />
+          {{ waiting.pin ? "Waiting for your iPhone. Its screen shows the same code with a Pair button." : "Waiting for your iPhone. Confirm the pairing on its screen." }}
+        </p>
+        <div class="mt-6 flex justify-end">
+          <button ref="cancel" class="btn-on-dark" @click="tug.hidePhoneTap()">Hide</button>
+        </div>
+      </template>
       <!-- ConfirmOnly: Windows has accepted; the user confirms on the iPhone. Nothing to do here. -->
-      <template v-if="tug.pairingRequest?.confirmOnPhone">
+      <template v-else-if="tug.pairingRequest?.confirmOnPhone">
         <p id="pairing-title" class="mt-2 font-display text-[30px] leading-tight" style="letter-spacing: -0.02em">
           Tap Pair on your iPhone
         </p>

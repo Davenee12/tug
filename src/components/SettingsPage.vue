@@ -149,6 +149,14 @@ const hidePreviews = computed({
   set: (v) => void tug.setSetting("hidePreviewsWhileSharing", v),
 });
 const advertise = computed({ get: () => tug.advertiseEnabled, set: (v) => void tug.setAdvertising(v) });
+// Texts need a second pairing tug can make itself (the code shows in the pairing dialog).
+const pairingTexts = ref(false);
+async function pairForTexts() {
+  if (pairingTexts.value) return;
+  pairingTexts.value = true;
+  await tug.pairTexts();
+  pairingTexts.value = false;
+}
 const zoomPct = computed(() => `${Math.round(tug.zoom * 100)}%`);
 
 // ---- Notifications ----
@@ -527,11 +535,23 @@ function openSponsor() {
                 choose <strong class="font-medium text-body-strong">Add device › Bluetooth</strong> and pick your iPhone again.
               </p>
               <p v-else class="mt-1">
-                Reading and replying to texts needs a second pairing, made from this PC: with your iPhone's Settings › Bluetooth open, choose
-                <strong class="font-medium text-body-strong">Add device › Bluetooth</strong> here and pick your iPhone.
+                Reading and replying to texts needs a second pairing with your iPhone. Open
+                <strong class="font-medium text-body-strong">Settings › Bluetooth</strong> on the iPhone and keep it open, then click
+                <strong class="font-medium text-body-strong">Pair for texts</strong> and confirm the code on both screens.
               </p>
             </div>
-            <button class="btn-secondary btn-sm shrink-0" @click="api.openWindowsSettings('bluetooth')">Open Bluetooth settings</button>
+            <!-- tug makes the texts pairing itself; Windows' own Add device stays as the other way in. -->
+            <div class="flex shrink-0 flex-col items-stretch gap-2">
+              <button
+                v-if="tug.status.textsPairing === 'missing'"
+                class="btn-primary btn-sm"
+                :disabled="pairingTexts || tug.status.connection !== 'connected'"
+                @click="pairForTexts"
+              >
+                {{ pairingTexts ? "Pairing…" : "Pair for texts" }}
+              </button>
+              <button class="btn-secondary btn-sm" @click="api.openWindowsSettings('bluetooth')">Open Bluetooth settings</button>
+            </div>
           </div>
 
           <div class="mb-6 divide-y divide-hairline-soft rounded-xl bg-surface-card">

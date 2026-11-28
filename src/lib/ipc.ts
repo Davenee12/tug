@@ -45,6 +45,7 @@ import type {
   SpotifySearch,
   SpotifyStatus,
   SpotifyTrack,
+  SetupProgress,
   ToastPressed,
   ToastSpec,
   UpdateApplyAnswer,
@@ -307,6 +308,8 @@ interface EventPayloads {
   "discovered-devices": DiscoveredDevice[];
   "pairing-request": PairingRequest;
   "pairing-request-closed": null;
+  /** A step of pairing or the first sync began, finished or failed (from Rust, `setup_progress`). */
+  "setup-progress": SetupProgress;
   message: SmsMessage;
   contacts: Contact[];
   "open-latest-conversation": null;

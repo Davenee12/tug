@@ -3,6 +3,7 @@ import {
   canSkipSwitches,
   connectDone,
   connectStep,
+  lookingForPhone,
   nextShowConnect,
   optionalNudge,
   rescanDue,
@@ -198,5 +199,22 @@ describe("optionalNudge", () => {
 
   it("is empty when every optional switch is already on", () => {
     expect(optionalNudge(CONNECTED)).toEqual([]);
+  });
+});
+
+describe("restarting the phone scan", () => {
+  it("runs while the find step is looking for a phone", () => {
+    expect(lookingForPhone("find", true, false)).toBe(true);
+  });
+
+  it("never runs while a pairing is under way, even though the step reads find again", () => {
+    // After the code dialog closes the step is "find" while Windows and the iPhone finish pairing.
+    expect(lookingForPhone("find", true, true)).toBe(false);
+  });
+
+  it("doesn't run on other steps, or when scanning is stopped", () => {
+    expect(lookingForPhone("pairing", true, false)).toBe(false);
+    expect(lookingForPhone("switches", true, false)).toBe(false);
+    expect(lookingForPhone("find", false, false)).toBe(false);
   });
 });

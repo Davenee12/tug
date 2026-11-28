@@ -4,7 +4,7 @@
 // already has (each entry's `kind` comes from the Rust device_kind::classify), so they're
 // unit-tested without a phone. We don't guess: a problem is only reported on clear evidence.
 
-import type { DeviceStatus, DiscoveredDevice } from "../types/protocol";
+import type { DeviceStatus, DiscoveredDevice, PairingRequest } from "../types/protocol";
 
 /** What's wrong with the current pairing, if anything. */
 export type PairingProblem = "duplicates" | "remembered-missing" | null;
@@ -156,8 +156,19 @@ export function startedOutsideTug(
  */
 export type BondHint = "forgotten" | "maybe" | null;
 
-export function bondHint(s: DeviceStatus): BondHint {
+/**
+ * How long after pairing "your iPhone may have forgotten this PC" is held back, unless it connects
+ * sooner. The backend gives a freshly paired phone the same 90 s before calling it away.
+ */
+export const JUST_PAIRED_MS = 90_000;
+
+export function bondHint(s: DeviceStatus, justPaired = false): BondHint {
   if (s.pairingStale) return "forgotten";
+  // Just paired and still making its first connection. The "maybe" signs below are all true of a
+  // healthy new pairing: it isn't connected yet, notifications wait on Allow, and texts are refused
+  // until Show Notifications is switched on. Seen on a real phone: a pairing that had fully worked
+  // was removed 21 s later, while this card was telling its owner to remove it.
+  if (justPaired) return null;
   // Locked (or just restarted): the bond is fine, the phone only needs unlocking. Never suggest
   // removing the pairing then; a MAP error at that moment ("isn't offering this service") is the lock.
   if (s.awaitingUnlock) return null;
@@ -175,6 +186,16 @@ export function bondHint(s: DeviceStatus): BondHint {
  */
 export const PAIRING_UNFINISHED =
   "Pairing didn't finish. Keep Settings › Bluetooth open on your iPhone, click Pair here again, and confirm the code on both screens.";
+
+/**
+ * The person just answered the code on this PC: does the pairing still wait on Pair being tapped on
+ * the iPhone? Yes when they accepted a code prompt. Then the dialog stays up saying so, rather than
+ * vanishing and leaving a spinner while the phone sits on its own prompt. Not when they cancelled,
+ * and not for the prompt that already says "tap Pair on your iPhone" (confirmOnPhone).
+ */
+export function awaitsPhoneTap(request: PairingRequest | null, accepted: boolean): boolean {
+  return accepted && request != null && !request.confirmOnPhone;
+}
 
 export function pairFailureText(reason: string | null | undefined): string {
   const said = reason?.trim();

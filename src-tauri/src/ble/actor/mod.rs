@@ -40,6 +40,7 @@ use crate::ancs_queue::{Request, RequestQueue, MAX_ATTEMPTS};
 use crate::device_info;
 use crate::forgotten::{self, ForgottenWatch};
 use crate::link_policy;
+use crate::setup_progress::{SetupProgress, SetupStep};
 use crate::state::{
     events, keys, AdvertisingState, AppName, ConnectionState, DiscoveredDevice, PairedDevice, PairingRequest,
     RadioState, Services, Shared, Transport,
@@ -287,6 +288,7 @@ pub(super) async fn run(shared: Arc<Shared>, mut commands: UnboundedReceiver<Com
         last_poke: None,
         radio_recheck_in: link_policy::RADIO_RECHECK_SECS,
         connected_since_adopt: true,
+        pairing_under_way: false,
         adopt_timeouts: 0,
         had_session: false,
         adopted_at: None,
@@ -360,6 +362,9 @@ struct Actor {
     radio_recheck_in: u32,
     /// Whether the adopted phone has connected since it was adopted (true for a remembered one).
     connected_since_adopt: bool,
+    /// A pairing started from tug hasn't finished yet: the scan for the phone stays quiet until it
+    /// has (`link_policy::may_rescan`).
+    pairing_under_way: bool,
     /// Timed-out connects since adopting the phone, while it hasn't connected yet.
     adopt_timeouts: u32,
     /// The phone has connected this run (since tug started, or since it was adopted): ANCS going
@@ -764,6 +769,8 @@ impl Actor {
                 reply,
             } => {
                 log::info!("pairing finished: {result:?}");
+                // The pairing is settled either way: the scan may run again.
+                self.pairing_under_way = false;
                 // A name carried for a fallback pairing that failed mustn't name the next phone.
                 if result.is_err() {
                     self.carried_name = None;
@@ -776,6 +783,13 @@ impl Actor {
                     },
                     Err(e) => Err(e),
                 };
+                // No iPhone came of it: look for it again, so it shows up ready for another try
+                // (the scan was stopped for the pairing). A phone that was adopted stops discovery.
+                if result.is_err() {
+                    if let Err(e) = self.rescan_classic() {
+                        log::debug!("rescan after a pairing that didn't take failed: {}", e.message());
+                    }
+                }
                 let _ = reply.send(result);
             }
         }
