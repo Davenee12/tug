@@ -416,6 +416,31 @@ export const useTugStore = defineStore("tug", () => {
   const connectSkipped = ref(false);
   /** Pair again (the iPhone forgot this PC) is under way: its buttons wait, so one press is one removal. */
   const pairingAgain = ref(false);
+  /** Why the last Pair / Use on the Connect panel didn't take, in the backend's words (null: it did, or none yet). */
+  const pairError = ref<string | null>(null);
+  /**
+   * tug removed this PC's side of a pairing (Start over, Remove, Pair again) and nothing has been
+   * paired since. The iPhone still holds its side until Forget This Device is tapped there, and a
+   * fresh pairing can end half-done while it does, so the find step says so up front.
+   */
+  const removedPairing = ref(false);
+  /** Pair or Use: remembers why it failed for the panel, and clears the note above once one takes. */
+  async function pairWith(fn: () => Promise<void>): Promise<boolean> {
+    pairError.value = null;
+    try {
+      await fn();
+      removedPairing.value = false;
+      return true;
+    } catch (e) {
+      pairError.value = errorMessage(e);
+      notify("error", pairError.value);
+      return false;
+    }
+  }
+  /** Start over / Pair again: unpair what tug paired, and note that the iPhone's side is still there. */
+  async function forgetPhone(): Promise<void> {
+    if ((await attempt(() => api.forgetDevice().then(() => true))) === true) removedPairing.value = true;
+  }
   watch(
     [statusKnown, status, connectSkipped],
     () => {
@@ -2572,6 +2597,8 @@ export const useTugStore = defineStore("tug", () => {
     showConnect,
     connectSkipped,
     pairingAgain,
+    pairError,
+    removedPairing,
     // What's new
     appVersion,
     whatsNewOpen,
@@ -2671,18 +2698,17 @@ export const useTugStore = defineStore("tug", () => {
      */
     rescan: () => void api.rescanDiscovery().catch(() => undefined),
     /** Remove a leftover Windows pairing (both the LE and Classic bonds), then keep scanning. */
-    removePairing: (id: string) => attempt(() => api.removePairing(id)),
+    async removePairing(id: string) {
+      if ((await attempt(() => api.removePairing(id).then(() => true))) === true) removedPairing.value = true;
+    },
     async pair(id: string) {
-      const ok = await attempt(() => api.pairDevice(id).then(() => true));
+      const ok = await pairWith(() => api.pairDevice(id));
       // The Connect panel shows this itself; a toast over it would just cover the screen.
       if (ok && !showConnect.value) notify("info", "Paired. Connecting to your iPhone…");
-      return ok === true;
+      return ok;
     },
-    async useDevice(id: string) {
-      const ok = await attempt(() => api.useDevice(id).then(() => true));
-      return ok === true;
-    },
-    forget: () => attempt(api.forgetDevice),
+    useDevice: (id: string) => pairWith(() => api.useDevice(id)),
+    forget: forgetPhone,
     /**
      * The iPhone forgot this PC: remove the dead Windows pairing (the bonds tug made, the same as
      * Start over) and go back to the Connect panel to pair fresh. One press, one removal: presses
@@ -2692,7 +2718,7 @@ export const useTugStore = defineStore("tug", () => {
       if (pairingAgain.value) return;
       pairingAgain.value = true;
       try {
-        await attempt(api.forgetDevice);
+        await forgetPhone();
         // Show the pairing steps: Settings › iPhone has them; anywhere else in Settings would hide
         // the Connect panel that now stands in for the Feed.
         if (view.value === "settings" && settingsSection.value !== "iphone") closeSettings();

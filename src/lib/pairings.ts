@@ -168,6 +168,29 @@ export function bondHint(s: DeviceStatus): BondHint {
 }
 
 /**
+ * What the find step says when Pair (or Use) left no iPhone chosen. The backend's own reason comes
+ * first: it knows whether the pairing was cancelled, timed out or ended half-done, and each needs a
+ * different next step. The fallback covers a failure that came with no words. It never says to tap
+ * Pair on the iPhone: the phone only shows that while a pairing is under way, and by now none is.
+ */
+export const PAIRING_UNFINISHED =
+  "Pairing didn't finish. Keep Settings › Bluetooth open on your iPhone, click Pair here again, and confirm the code on both screens.";
+
+export function pairFailureText(reason: string | null | undefined): string {
+  const said = reason?.trim();
+  return said ? said : PAIRING_UNFINISHED;
+}
+
+/**
+ * Removing a pairing here only removes this PC's side. The iPhone keeps its side until Forget This
+ * Device is tapped there, and while it does a fresh pairing can end half-done (paired for calls,
+ * never for notifications). Shown on the find step after tug removed a pairing.
+ */
+export const FORGET_ON_PHONE_TITLE = "First, on your iPhone";
+export const FORGET_ON_PHONE_BODY =
+  "Open Settings › Bluetooth, tap ⓘ next to this PC and choose Forget This Device. Your iPhone keeps the old pairing until you do, and a new one may not finish. If this PC isn't listed there, you're set.";
+
+/**
  * Windows can drop an unpaired link nobody holds within seconds, which made a just-appeared iPhone
  * vanish before it could be clicked. Setup holds a phone it has seen for a short grace after it
  * drops out of discovery, so a blip doesn't pull the row out from under the cursor.

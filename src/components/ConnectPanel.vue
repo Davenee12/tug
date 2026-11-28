@@ -2,7 +2,19 @@
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import { Check, LoaderCircle, RefreshCw, Settings, Smartphone } from "lucide-vue-next";
 import { useTugStore } from "../stores/tug";
-import { bondHint, holdPhones, leftoverPhone, pairingProblem, phonesInGrace, setupDeviceLists, startedOutsideTug, type HeldPhone } from "../lib/pairings";
+import {
+  FORGET_ON_PHONE_BODY,
+  FORGET_ON_PHONE_TITLE,
+  bondHint,
+  holdPhones,
+  leftoverPhone,
+  pairFailureText,
+  pairingProblem,
+  phonesInGrace,
+  setupDeviceLists,
+  startedOutsideTug,
+  type HeldPhone,
+} from "../lib/pairings";
 import { canSkipSwitches, connectStep, rescanDue } from "../lib/connectFlow";
 import { connectionBusy, connectionSentence } from "../lib/connectionStatus";
 import { api } from "../lib/ipc";
@@ -106,9 +118,10 @@ async function choose(d: DiscoveredDevice) {
   const ok = d.paired ? await tug.useDevice(d.id) : await tug.pair(d.id);
   busyId.value = null;
   // A pairing that didn't take (or a bond the phone dropped mid-pairing) leaves no device: stay on
-  // the find step and point back at confirming the code on the iPhone.
+  // the find step and say why, in the backend's words (cancelled, timed out and half-done each
+  // need a different next step).
   if (!ok && !s.value.device) {
-    connectError.value = "Pairing didn't finish. On your iPhone keep Settings › Bluetooth open, tap Pair again, and confirm the code on both screens.";
+    connectError.value = pairFailureText(tug.pairError);
   }
 }
 
@@ -322,6 +335,16 @@ const model = computed(() => phoneModel(s.value.device?.model));
         <div v-else-if="!tug.advertiseEnabled" class="flex items-center gap-3 rounded-xl border border-hairline bg-surface-card px-4 py-3 text-[13px] text-body">
           <span class="flex-1">tug isn't visible to your iPhone yet.</span>
           <button class="btn-secondary btn-sm shrink-0" @click="tug.setAdvertising(true)">Make it visible</button>
+        </div>
+
+        <!-- tug just removed this PC's side of a pairing: the iPhone still holds its side, and a
+             fresh pairing can end half-done until it's forgotten there too. -->
+        <div v-if="tug.removedPairing" role="status" class="flex items-start gap-3 rounded-xl border border-hairline bg-surface-card px-4 py-3">
+          <Smartphone :size="18" class="mt-0.5 shrink-0 text-ink" />
+          <div class="min-w-0 flex-1">
+            <p class="text-[13px] font-medium text-body-strong">{{ FORGET_ON_PHONE_TITLE }}</p>
+            <p class="text-[13px] text-body">{{ FORGET_ON_PHONE_BODY }}</p>
+          </div>
         </div>
 
         <!-- Windows' own pairing dialog is handling it (the phone started the pairing). -->

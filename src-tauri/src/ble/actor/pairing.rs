@@ -218,8 +218,14 @@ impl Actor {
             } else {
                 None
             };
+            // Whether this ceremony made the bond: only then is it tug's to undo if it ends half-done.
+            let mut created = false;
             let result = pair_device(&info, shared).await.and_then(|status| match status {
-                DevicePairingResultStatus::Paired | DevicePairingResultStatus::AlreadyPaired => Ok(()),
+                DevicePairingResultStatus::Paired => {
+                    created = true;
+                    Ok(())
+                }
+                DevicePairingResultStatus::AlreadyPaired => Ok(()),
                 DevicePairingResultStatus::RejectedByHandler | DevicePairingResultStatus::PairingCanceled => {
                     Err("Pairing was cancelled".to_string())
                 }
@@ -231,7 +237,11 @@ impl Actor {
             let classic = match (&result, before) {
                 (Ok(()), Some(before)) => {
                     let resolved_le = resolve_le_after_classic(&name, &before).await;
-                    Some(ClassicPairing { name, resolved_le })
+                    Some(ClassicPairing {
+                        name,
+                        resolved_le,
+                        created,
+                    })
                 }
                 _ => None,
             };
@@ -253,8 +263,10 @@ impl Actor {
         classic_id: String,
         ctx: ClassicPairing,
     ) -> Result<(), String> {
-        // Remember the Classic side for texts regardless of how the LE side resolves (or doesn't):
-        // the texts pairing is already done, and the message service can connect on it.
+        // Remember the Classic side for texts however the LE side resolves: the texts pairing is
+        // already done, and the message service can connect on it. The one exception is a bond this
+        // pairing made that ends half-done, which is undone below (and this with it).
+        let texts_before = self.shared.store.setting(keys::TEXTS_DEVICE_ID).ok().flatten();
         let _ = self.shared.store.set_setting(keys::TEXTS_DEVICE_ID, &classic_id);
 
         let le_id = match ctx.resolved_le {
@@ -275,10 +287,22 @@ impl Actor {
                     },
                     Err(_) => {
                         log::warn!("no LE device appeared after Classic pairing");
-                        return Err(
-                            "Almost there — keep Settings › Bluetooth open on your iPhone and tap Pair again."
-                                .to_string(),
-                        );
+                        let half = half_paired(ctx.created);
+                        if half == HalfPaired::Undo {
+                            // Left in place, the Classic-only bond is a dead end: Windows calls the
+                            // phone paired, so there is no Pair to press and no prompt on the iPhone,
+                            // yet nothing tug needs can connect on it. Take it back out, so the phone
+                            // shows up unpaired and can be paired cleanly.
+                            log::info!("undoing the half-finished pairing");
+                            let store = &self.shared.store;
+                            let _ = match &texts_before {
+                                Some(t) => store.set_setting(keys::TEXTS_DEVICE_ID, t),
+                                None => store.delete_setting(keys::TEXTS_DEVICE_ID),
+                            };
+                            unpair_device(&classic_id).await;
+                            let _ = self.rescan_classic();
+                        }
+                        return Err(half.message().to_string());
                     }
                 }
             }
@@ -339,14 +363,13 @@ impl Actor {
         let le = resolve_le_device(id, transport).await.map_err(|e| match e {
             // WinRT reports "no such device" as a null result with S_OK.
             BleError::Win(e) if e.code().is_ok() && transport == Some(Transport::Classic) => {
-                "Windows has this iPhone paired for calls and audio only, not the connection your notifications need. On your iPhone, keep Settings › Bluetooth open and tap Pair again."
-                    .to_string()
+                HalfPaired::Keep.message().to_string()
             }
             BleError::Win(e) if !e.code().is_ok() => {
                 format!("Couldn't open that device over Bluetooth LE: {}", e.message())
             }
             // No such device, or Windows didn't answer in time.
-            _ => "Windows couldn't reach that iPhone over Bluetooth. On your iPhone, keep Settings › Bluetooth open and tap Pair again.".to_string(),
+            _ => "Windows couldn't reach that iPhone over Bluetooth. Keep Settings › Bluetooth open on your iPhone, then try again here.".to_string(),
         })?;
         let le_id = le.DeviceId().map_err(|e| e.message().to_string())?.to_string();
         log::info!("using device {le_id}");
@@ -787,9 +810,73 @@ fn texts_device_on_adopt(different_phone: bool, paired_texts: Option<&str>) -> T
     }
 }
 
+/// What to do with an iPhone's Classic bond when the LE bond tug needs never followed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HalfPaired {
+    /// This pairing made the bond: take it back out, so the phone can be paired cleanly.
+    Undo,
+    /// Windows already held it (paired from Windows' own settings, say, for calls): not tug's to
+    /// remove without being asked.
+    Keep,
+}
+
+/// Pure, so the rule is tested without Bluetooth.
+fn half_paired(created_now: bool) -> HalfPaired {
+    if created_now {
+        HalfPaired::Undo
+    } else {
+        HalfPaired::Keep
+    }
+}
+
+impl HalfPaired {
+    /// What the person reads. Never "tap Pair again" on the iPhone: with Windows already holding
+    /// its half there is no pairing prompt on the phone to tap. The way through is for the iPhone
+    /// to let go of its half too, then pair from the start.
+    fn message(self) -> &'static str {
+        match self {
+            HalfPaired::Undo => {
+                "Your iPhone only half paired, so tug undid it. On your iPhone, open Settings › Bluetooth, tap ⓘ next to this PC and choose Forget This Device. Then click Pair here again."
+            }
+            HalfPaired::Keep => {
+                "Windows has this iPhone paired for calls and audio only, not the connection your notifications need. Remove it (here, or under Bluetooth in Windows Settings), choose Forget This Device for this PC under Settings › Bluetooth on your iPhone, then pair again."
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{texts_device_on_adopt, TextsDevice};
+    use super::{half_paired, texts_device_on_adopt, HalfPaired, TextsDevice};
+
+    #[test]
+    fn a_half_finished_pairing_is_undone_only_when_this_pairing_made_it() {
+        assert_eq!(half_paired(true), HalfPaired::Undo);
+        assert_eq!(
+            half_paired(false),
+            HalfPaired::Keep,
+            "a bond Windows already held isn't tug's to remove unasked"
+        );
+    }
+
+    #[test]
+    fn a_half_finished_pairing_never_sends_people_to_a_prompt_that_isnt_there() {
+        for half in [HalfPaired::Undo, HalfPaired::Keep] {
+            let said = half.message();
+            assert!(
+                !said.contains("tap Pair again"),
+                "Windows holds its half, so the iPhone shows nothing to tap: {said}"
+            );
+            assert!(
+                said.contains("Forget This Device"),
+                "the iPhone has to drop its half before a fresh pairing can finish: {said}"
+            );
+        }
+        assert!(
+            HalfPaired::Keep.message().contains("Remove"),
+            "Keep leaves the bond; say how to clear it"
+        );
+    }
 
     #[test]
     fn a_different_phone_never_keeps_the_old_phones_texts_device() {
