@@ -97,6 +97,7 @@ import {
   type PlaybackDevice,
 } from "../lib/playback";
 import { nextShowConnect, shouldWatchSwitches } from "../lib/connectFlow";
+import { hear, type Heard } from "../lib/setupProgress";
 import {
   CHECKING_MAX_MS,
   phoneSwitches,
@@ -424,6 +425,11 @@ export const useTugStore = defineStore("tug", () => {
    * fresh pairing can end half-done while it does, so the find step says so up front.
    */
   const removedPairing = ref(false);
+  /**
+   * What the backend has said about pairing and the first sync this run (lib/setupProgress): the
+   * Connect panel's checklist reads it. A new pairing starts it over by itself (`hear`).
+   */
+  const setupHeard = ref<Heard>({});
   /** Pair or Use: remembers why it failed for the panel, and clears the note above once one takes. */
   async function pairWith(fn: () => Promise<void>): Promise<boolean> {
     pairError.value = null;
@@ -439,7 +445,11 @@ export const useTugStore = defineStore("tug", () => {
   }
   /** Start over / Pair again: unpair what tug paired, and note that the iPhone's side is still there. */
   async function forgetPhone(): Promise<void> {
-    if ((await attempt(() => api.forgetDevice().then(() => true))) === true) removedPairing.value = true;
+    if ((await attempt(() => api.forgetDevice().then(() => true))) === true) {
+      removedPairing.value = true;
+      // What was heard was about the phone just let go.
+      setupHeard.value = {};
+    }
   }
   watch(
     [statusKnown, status, connectSkipped],
@@ -1866,6 +1876,7 @@ export const useTugStore = defineStore("tug", () => {
       on("calls", (list) => (calls.value = list)),
       on("pairing-request", (req) => (pairingRequest.value = req)),
       on("pairing-request-closed", () => (pairingRequest.value = null)),
+      on("setup-progress", (p) => (setupHeard.value = hear(setupHeard.value, p))),
       on("open-latest-conversation", openLatestConversation),
       on("open-settings", () => openSettings()),
       on("toast-pressed", onToastPressed),
@@ -2599,6 +2610,7 @@ export const useTugStore = defineStore("tug", () => {
     pairingAgain,
     pairError,
     removedPairing,
+    setupHeard,
     // What's new
     appVersion,
     whatsNewOpen,

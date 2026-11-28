@@ -40,6 +40,7 @@ use crate::ancs_queue::{Request, RequestQueue, MAX_ATTEMPTS};
 use crate::device_info;
 use crate::forgotten::{self, ForgottenWatch};
 use crate::link_policy;
+use crate::setup_progress::{SetupProgress, SetupStep};
 use crate::state::{
     events, keys, AdvertisingState, AppName, ConnectionState, DiscoveredDevice, PairedDevice, PairingRequest,
     RadioState, Services, Shared, Transport,

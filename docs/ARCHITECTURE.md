@@ -89,7 +89,7 @@ flight.
 **Events to the UI** (Rust → Vue): `device-status`, `now-playing`, `notification`,
 `notification-removed`, `app-name`, `discovered-devices`, `pairing-request`,
 `pairing-request-closed`, `message`, `contacts`, `calls`, `open-latest-conversation`,
-`open-settings`, `toast-pressed`, `code-filled`, `quick-action` (`state.rs`); `tugboat-status`, `tugboat-text`, `tugboat-dropped`,
+`open-settings`, `toast-pressed`, `code-filled`, `quick-action`, `setup-progress` (`state.rs`); `tugboat-status`, `tugboat-text`, `tugboat-dropped`,
 `tugboat-clip`, `tugboat-send-clipboard`, `game-pad` (`tugboat/mod.rs`); `devtools-status`, `devtools-confirm` (`devtools/mod.rs`); `pc-audio` (`pc_audio/mod.rs`); `screen-share` (`share_privacy/`); `focus-state` (`focus_mode/`); `voice-status`, `voice-typed` (`voice/mod.rs`); `update-status` (`updater/mod.rs`); `backup-import` (`backup/mod.rs`). The typed listener
 map is `EventPayloads` in `src/lib/ipc.ts`.
 
@@ -568,6 +568,7 @@ that calls them. Every module below has a `#[cfg(test)]` suite.
 | `map/command_queue.rs` | The message worker's priority order: sends before refreshes, mark-read last |
 | `map/obex.rs`, `bmessage.rs`, `listing.rs`, `vcard.rs`, `mns_event.rs`, `mns.rs`, `pick.rs` | OBEX framing, MAP/PBAP parsers, MNS event handling, which paired device is the iPhone |
 | `map/charset.rs`, `sms_pdu.rs` | A text's bytes to words without U+FFFD: UTF-8, then UTF-16, CESU-8, a cut-off last character, Windows-1252; native SMS PDUs |
+| `setup_progress.rs`, `src/lib/setupProgress.ts` | The setup checklist: the steps of pairing and the first sync as the backend reports them (`setup-progress`), and how the Connect panel turns them and the device status into lines that tick off (the status wins; ticks heard on a link that dropped don't count) |
 | `devtools/confirm.rs`, `rate_limit.rs`, `recipient.rs`, `settings.rs` | The send-confirmation state machine (texts and files), per-tool limits, name → contact, switch defaults |
 | `crates/tug-bridge` (`auth`, `protocol`, `framing`, `paths`, `time`, `launcher`) | Bridge protocol and handshake (the whole exchange is also tested over a real pipe); how a caller is named (an AI tool's own name tidied, else the app that started `tug mcp`, and always "(an AI tool)" on the card) |
 | `crates/tug-cli` (`args`, `format`, `mcp`) | Command parsing, terminal output, MCP tool mapping |

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
 import { Check, LoaderCircle, RefreshCw, Settings, Smartphone } from "lucide-vue-next";
+import { connectLines, pairingLines } from "../lib/setupProgress";
 import { useTugStore } from "../stores/tug";
 import {
   FORGET_ON_PHONE_BODY,
@@ -22,6 +23,8 @@ import { phoneModel } from "../lib/phoneModel";
 import PhoneArt from "./PhoneArt.vue";
 import PhoneSwitches from "./PhoneSwitches.vue";
 import ForgottenNotice from "./ForgottenNotice.vue";
+import RopeSpinner from "./RopeSpinner.vue";
+import SetupChecklist from "./SetupChecklist.vue";
 import type { DiscoveredDevice } from "../types/protocol";
 
 // One "Connect your iPhone" panel, live from top to bottom, shown in two places: where the Feed
@@ -76,6 +79,17 @@ const pairedBefore = computed(() =>
 
 const busyId = ref<string | null>(null);
 const connectError = ref<string | null>(null);
+
+// What tug is doing, live (lib/setupProgress), so no wait in here is a bare spinner. While a Pair
+// is under way: the pairing steps. Once an iPhone is chosen: reaching it and the first sync, until
+// setup is done. In Settings (a phone set up long ago) that second list shows only if this run
+// heard a setup happen; on first run it's always there, read from the status if nothing was heard.
+const pairProgress = computed(() => (busyId.value !== null ? pairingLines(tug.setupHeard) : null));
+const connectProgress = computed(() => {
+  if (!s.value.device || step.value === "done") return null;
+  if (props.context !== "feed" && Object.keys(tug.setupHeard).length === 0) return null;
+  return connectLines(s.value, tug.setupHeard, tug.contacts.length);
+});
 const scanning = ref(false);
 
 async function startScan() {
@@ -274,18 +288,21 @@ const model = computed(() => phoneModel(s.value.device?.model));
               <p v-if="settingsArt && model.known" class="text-[13px] text-muted">{{ model.name }}</p>
 
               <!-- Fresh bond: iOS holds the connection open until "Allow" is tapped on the phone. -->
-              <div v-if="step === 'allow'" class="mt-3 flex items-center gap-3 rounded-xl bg-surface-card px-4 py-3">
+              <!-- The checklist below says both of these itself when it's showing. -->
+              <div v-if="step === 'allow' && !connectProgress" class="mt-3 flex items-center gap-3 rounded-xl bg-surface-card px-4 py-3">
                 <Smartphone :size="18" class="shrink-0 text-ink" />
                 <p class="min-w-0 flex-1 text-[13px] text-body">
                   Look at your iPhone and tap <strong class="font-medium text-body-strong">Allow</strong> to let this PC see your notifications.
                 </p>
               </div>
-              <p v-else-if="busy" class="mt-2 flex items-center gap-2 text-[13px] text-muted">
-                <LoaderCircle :size="14" class="animate-spin" /> {{ sentence }}
+              <p v-else-if="busy && !connectProgress" class="mt-2 flex items-center gap-2 text-[13px] text-muted">
+                <RopeSpinner :size="15" /> {{ sentence }}
               </p>
-              <p v-else class="mt-1 text-[13px] text-muted">{{ sentence }}</p>
+              <p v-else-if="!busy && step !== 'allow'" class="mt-1 text-[13px] text-muted">{{ sentence }}</p>
             </div>
           </div>
+          <!-- What tug is doing right now, each step ticking off as it really happens. -->
+          <SetupChecklist v-if="connectProgress" :lines="connectProgress" class="mt-4" />
         </section>
 
         <!-- The three switches on the iPhone, each lighting up green as it comes on. -->
@@ -320,6 +337,9 @@ const model = computed(() => phoneModel(s.value.device?.model));
           below — click <strong class="font-medium text-body-strong">Pair</strong> next to it, confirm the code on both screens, then tap
           <strong class="font-medium text-body-strong">Allow</strong> on the iPhone.
         </p>
+
+        <!-- A Pair is under way: what's happening, step by step, instead of a spinner in a button. -->
+        <SetupChecklist v-if="pairProgress" :lines="pairProgress" />
 
         <!-- Bluetooth has to be ready for any of this: say plainly when it isn't. -->
         <div v-if="s.radio === 'off'" class="flex items-center gap-3 rounded-xl border border-hairline bg-surface-card px-4 py-3 text-[13px] text-body">
@@ -404,7 +424,7 @@ const model = computed(() => phoneModel(s.value.device?.model));
               </button>
             </li>
             <li v-if="primaryPhones.length === 0 && scanning" class="flex items-center gap-3 rounded-xl border border-dashed border-hairline px-4 py-6 text-[13px] text-muted-soft">
-              <LoaderCircle :size="15" class="animate-spin" /> Looking for your iPhone… keep Settings › Bluetooth open on it.
+              <RopeSpinner :size="17" class="text-body" /> Looking for your iPhone… keep Settings › Bluetooth open on it.
             </li>
             <li v-else-if="primaryPhones.length === 0" class="rounded-xl border border-dashed border-hairline px-4 py-6 text-[13px] text-muted-soft">
               Not looking right now. Press Look again with Settings › Bluetooth open on your iPhone.
@@ -465,7 +485,7 @@ const model = computed(() => phoneModel(s.value.device?.model));
         </details>
 
         <div class="flex items-center gap-2 text-[12px] text-muted-soft">
-          <LoaderCircle v-if="scanning" :size="13" class="animate-spin" />
+          <RopeSpinner v-if="scanning" :size="14" />
           <span>{{ scanning ? "Looking for your iPhone" : "Not looking" }}</span>
           <button class="btn-secondary btn-sm ml-auto" @click="scanning ? stopScan() : startScan()">
             <RefreshCw v-if="!scanning" :size="12" />

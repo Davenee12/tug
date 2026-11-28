@@ -72,6 +72,9 @@ impl Actor {
         // phone, so tell the UI to prompt for that instead of looking stuck. Cleared once both
         // subscribes return; the failure paths in `connect`/`drop_link` clear it too.
         self.shared.update_status(|s| s.awaiting_phone_allow = true);
+        // The phone was reached and what it shares was found; what's left waits on the iPhone.
+        self.first_connect_step(SetupProgress::done(SetupStep::Linking));
+        self.first_connect_step(SetupProgress::started(SetupStep::Allow));
         // Data Source first, so no attribute response can arrive unheard.
         let tx = self.tx.clone();
         let data_source = winrt::subscribe(&ds, move |data| {
@@ -84,6 +87,7 @@ impl Actor {
         })
         .await?;
         self.shared.update_status(|s| s.awaiting_phone_allow = false);
+        self.first_connect_step(SetupProgress::done(SetupStep::Allow));
         log::info!(
             "ANCS subscribed (session {})",
             self.shared.live_session().unwrap_or_default()
