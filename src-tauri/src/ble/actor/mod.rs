@@ -178,6 +178,9 @@ enum Event {
 struct ClassicPairing {
     name: String,
     resolved_le: Option<String>,
+    /// This pairing made the Classic bond (rather than finding one Windows already held), so it's
+    /// tug's to undo if the LE bond never follows.
+    created: bool,
 }
 
 struct Ancs {

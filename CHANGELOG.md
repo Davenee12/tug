@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+On main, for the next release.
+
+### Fixed
+- **A pairing that ends half-done no longer leaves you stuck.** If your iPhone paired for calls but
+  the part tug needs for notifications never followed, tug kept the half pairing and told you to
+  "tap Pair again" on the iPhone, where there was nothing to tap. tug now undoes the half pairing,
+  so your iPhone shows up ready to pair again, and says what to do: choose **Forget This Device**
+  for this PC under Settings › Bluetooth on the iPhone, then click Pair.
+- After **Start over**, **Remove** or **Pair again**, the Connect panel now says up front to choose
+  Forget This Device on the iPhone before pairing again. It used to be a footnote that disappeared
+  once you pressed Start over.
+- When pairing fails, the Connect panel shows the actual reason instead of one fixed line.
+
 ## v0.5.25 — 2026-11-26
 
 tug's side of a browser extension for Chrome and Edge, and updates that always bring the tug

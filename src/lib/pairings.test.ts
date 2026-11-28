@@ -10,9 +10,36 @@ import {
   holdPhones,
   phonesInGrace,
   CANDIDATE_GRACE_MS,
+  FORGET_ON_PHONE_BODY,
+  PAIRING_UNFINISHED,
+  pairFailureText,
   type HeldPhone,
 } from "./pairings";
 import type { DeviceStatus, DiscoveredDevice } from "../types/protocol";
+
+describe("what the find step says when pairing leaves no iPhone", () => {
+  it("gives the backend's reason, which knows what went wrong and what to do next", () => {
+    const halfDone = "Your iPhone only half paired, so tug undid it.";
+    expect(pairFailureText(halfDone)).toBe(halfDone);
+    expect(pairFailureText("  Pairing timed out  ")).toBe("Pairing timed out");
+  });
+
+  it("falls back to its own words when the failure came with none", () => {
+    expect(pairFailureText(null)).toBe(PAIRING_UNFINISHED);
+    expect(pairFailureText(undefined)).toBe(PAIRING_UNFINISHED);
+    expect(pairFailureText("   ")).toBe(PAIRING_UNFINISHED);
+  });
+
+  it("never sends people to a Pair prompt on the iPhone, which only shows mid-pairing", () => {
+    expect(PAIRING_UNFINISHED).not.toMatch(/tap Pair/i);
+    expect(PAIRING_UNFINISHED).toMatch(/click Pair here/);
+  });
+
+  it("says where the iPhone's side of a removed pairing is cleared", () => {
+    expect(FORGET_ON_PHONE_BODY).toMatch(/Settings › Bluetooth/);
+    expect(FORGET_ON_PHONE_BODY).toMatch(/Forget This Device/);
+  });
+});
 
 describe("holding a phone that blinks out of discovery", () => {
   const a = { id: "a" };
