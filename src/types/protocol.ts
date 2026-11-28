@@ -191,6 +191,36 @@ export interface PairingRequest {
   confirmOnPhone: boolean;
 }
 
+/**
+ * A step of setting up an iPhone, in the order they happen (Rust `setup_progress::SetupStep`).
+ * `lib/setupProgress.ts` lists them and turns them into the checklist.
+ */
+export type SetupStep =
+  | "pairing"
+  | "phoneConfirm"
+  | "securing"
+  | "linking"
+  | "allow"
+  | "media"
+  | "battery"
+  | "texts"
+  | "inbox"
+  | "contacts"
+  | "calls"
+  | "photos";
+
+export type StepState = "started" | "done" | "failed";
+
+/** One moment of setup as the backend reports it (the `setup-progress` event). */
+export interface SetupProgress {
+  step: SetupStep;
+  state: StepState;
+  /** The try under way (securing), or how many a finished step brought (texts, people, calls, photos). */
+  count: number | null;
+  /** Out of how many, where there's a known end (securing's tries). */
+  of: number | null;
+}
+
 export interface AppName {
   appId: string;
   appName: string;

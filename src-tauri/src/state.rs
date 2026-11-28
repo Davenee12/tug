@@ -38,6 +38,8 @@ pub mod events {
     /// A taskbar jump-list task was clicked: the frontend takes what's waiting with
     /// `take_quick_actions` (see `quick_actions`). No payload, so a lost nudge loses nothing.
     pub const QUICK_ACTION: &str = "quick-action";
+    /// A step of pairing or the first sync began, finished or failed (see `setup_progress`).
+    pub const SETUP_PROGRESS: &str = "setup-progress";
 }
 
 /// Settings keys stored in SQLite.
@@ -384,6 +386,11 @@ impl Shared {
         if let Err(e) = self.app.emit(event, payload) {
             log::warn!("emit {event} failed: {e}");
         }
+    }
+
+    /// Tell the UI a step of setup began, finished or failed (see `setup_progress`).
+    pub fn setup(&self, progress: crate::setup_progress::SetupProgress) {
+        self.emit(events::SETUP_PROGRESS, progress);
     }
 
     /// The phone cleared notification `id`: tell the UI, and take back its pop-up.

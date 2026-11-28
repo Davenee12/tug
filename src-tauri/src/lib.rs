@@ -36,6 +36,7 @@ mod quick_actions;
 mod quick_text;
 mod report;
 mod session_end;
+mod setup_progress;
 mod share_privacy;
 mod spotify;
 mod startup;

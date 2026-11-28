@@ -292,7 +292,7 @@ onUnmounted(() => {
          panel owns the first-run/Start-over case, so they never show together. -->
     <ConnectionPanel v-if="panelInline && !tug.showConnect" class="w-[360px] shrink-0 border-l border-hairline" />
 
-    <PairingDialog v-if="tug.pairingRequest" />
+    <PairingDialog v-if="tug.pairingRequest || tug.acceptedPairing" />
     <NewConversation v-if="tug.pickerOpen" />
     <SearchPalette v-if="tug.searchOpen" />
     <SpotifyPanel v-if="tug.spotifyPanelOpen" />

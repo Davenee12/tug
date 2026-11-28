@@ -346,6 +346,7 @@ mod worker {
         PhonebookCheck, PushError, PBAP_TURN,
     };
     use crate::messages::{IncomingMessage, Status, StoredMessage, SOURCE_IPHONE_MAP};
+    use crate::setup_progress::{SetupProgress, SetupStep};
     use crate::state::{events, keys, ConnectionState, Shared};
 
     const FIRST_SYNC_DELAY: Duration = Duration::from_secs(3);
@@ -996,7 +997,15 @@ mod worker {
             if self.session.is_none() {
                 let device = self.pick_device().await?;
                 self.texts_device = Some(device.name.clone());
-                let session = MapSession::connect(&device.id).await?;
+                self.shared.setup(SetupProgress::started(SetupStep::Texts));
+                let session = match MapSession::connect(&device.id).await {
+                    Ok(session) => session,
+                    Err(e) => {
+                        self.shared.setup(SetupProgress::failed(SetupStep::Texts));
+                        return Err(e);
+                    }
+                };
+                self.shared.setup(SetupProgress::done(SetupStep::Texts));
                 // A tag, never the name: phone names often name a person.
                 log::info!(
                     "message access connected to {}",
@@ -1474,6 +1483,8 @@ mod worker {
                     match self.shared.store.save_phonebook(&rows) {
                         Ok(n) => {
                             log::info!("contacts synced: {} people, {n} numbers", entries.len());
+                            self.shared
+                                .setup(SetupProgress::done(SetupStep::Contacts).count(entries.len()));
                             // A rename on the phone may leave history under the old name, and a
                             // sender's late notification may name them: the full pass covers both.
                             if let Err(e) = self.shared.store.learn_all_names() {
@@ -1546,6 +1557,7 @@ mod worker {
                 return;
             };
             let shared = self.shared.clone();
+            shared.setup(SetupProgress::started(SetupStep::Photos));
             // Its own thread with its own current-thread runtime, like the MAP worker: the pull's
             // WinRT handles aren't Send, so it can't be a task on the worker's runtime, and this
             // keeps the slow pull entirely off the worker so texts never wait on it.
@@ -1626,6 +1638,8 @@ mod worker {
                 }
                 Ok(calls) => {
                     log::info!("recent calls synced: {}", calls.len());
+                    self.shared
+                        .setup(SetupProgress::done(SetupStep::Calls).count(calls.len()));
                     self.shared.set_calls(calls);
                 }
                 Err(e) => log::info!("recent calls sync failed: {e}"),
@@ -1840,6 +1854,7 @@ mod worker {
                     listed.extend(fresh);
                 }
                 log::info!("looked back over {} inbox message(s)", listed.len());
+                shared.setup(SetupProgress::done(SetupStep::Inbox).count(listed.len()));
             }
             // One line per sync showing how the phone typed this listing, so a hardware run reveals
             // whether iOS distinguishes iMessage (IM) from a plain text (SMS_*). "other" covers
@@ -2324,6 +2339,7 @@ mod worker {
         match shared.store.update_contact_photos(&rows) {
             Ok(()) => {
                 log::info!("contact photos synced: {photos} photos");
+                shared.setup(SetupProgress::done(SetupStep::Photos).count(photos));
                 if let Err(e) = shared.store.set_setting(keys::LAST_PHOTO_SYNC, &now_ms().to_string()) {
                     log::warn!("recording the photo-sync time failed: {e}");
                 }
