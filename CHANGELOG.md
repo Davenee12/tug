@@ -40,7 +40,8 @@ On main, for the next release.
 - An overdue reminder or scheduled text says which day it was due, not only the time.
 - A damaged saved setting no longer puts every setting back to its default until tug restarts.
 - Spotify sign-in no longer fails now and then with a blank page in the browser.
-- `tug text` to a name that has more than one number always asks first.
+- `tug text` to a name that has more than one number always asks first. So does the browser
+  extension when you pick such a contact, even with "without asking" on.
 
 ## v0.5.25 — 2026-11-26
 

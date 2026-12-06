@@ -289,16 +289,16 @@ mod tests {
             vec![("Maya Chen", true), ("Zoe Park", true), ("Arlo Diaz", false)]
         );
         assert_eq!(contact_names(&contacts, &recent, 2).len(), 2);
-        // Each name, sent back as `to`, is found exactly: no card for a loose match.
+        // Each name, sent back as `to`, is found by name, never by a loose "contains" match. A
+        // name with one number goes without the card; one with several numbers (Maya Chen here)
+        // is held for it, since the list shows the name only and the pick between numbers is a
+        // guess.
         for n in &names {
-            assert!(
-                matches!(
-                    resolve(&n.name, &contacts, &recent),
-                    Recipient::One { loose: false, .. }
-                ),
-                "{}",
-                n.name
-            );
+            let several_numbers = n.name == "Maya Chen";
+            match resolve(&n.name, &contacts, &recent) {
+                Recipient::One { loose, .. } => assert_eq!(loose, several_numbers, "{}", n.name),
+                other => panic!("{}: {other:?}", n.name),
+            }
         }
     }
 
